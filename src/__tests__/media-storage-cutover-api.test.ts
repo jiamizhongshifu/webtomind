@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import uploadReference from '../../api/image/references/upload';
 import readPublicMedia from '../../api/media/public';
+import uploadWorkspaceMedia from '../../api/media/upload';
+import uploadVideoReference from '../../api/video/references/upload';
 import { putPublicMedia } from '../../api/utils/media-storage/public-media';
 
 const supabase = vi.hoisted(() => ({
@@ -11,7 +13,8 @@ const supabase = vi.hoisted(() => ({
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => supabase }));
 vi.mock('../../api/utils/auth', () => ({
   getCorsHeadersForRequest: () => ({}),
-  getUserIdFromRequest: async () => 'user-1'
+  getUserIdFromRequest: async () => 'user-1',
+  getSupabaseAdmin: () => supabase
 }));
 
 afterEach(() => {
@@ -110,6 +113,79 @@ describe('cutover upload endpoints', () => {
     privateUrl.searchParams.set('key', 'image-references/user-1/private.png');
     expect((await readPublicMedia(new Request(privateUrl))).status).toBe(404);
     expect(head).toHaveBeenCalledTimes(1);
+    expect(supabase.storage.from).not.toHaveBeenCalled();
+  });
+});
+
+describe('remaining upload bypasses', () => {
+  it('prepares a same-origin video reference upload and stores the PUT in R2', async () => {
+    configureR2();
+    const put = vi.fn(async () => ({ size: 4 }));
+    const head = vi.fn(async () => ({ size: 4 }));
+    vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', { put, head });
+
+    const preparedResponse = await uploadVideoReference(
+      new Request('https://webtomind.test/api/video/references/upload', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'prepare',
+          mediaType: 'video',
+          mimeType: 'video/mp4',
+          fileSizeBytes: 4
+        })
+      })
+    );
+    const prepared = await preparedResponse.json();
+    expect(preparedResponse.status).toBe(200);
+    const uploadUrl = new URL(prepared.uploadUrl);
+    expect(uploadUrl.origin).toBe('https://webtomind.test');
+    expect(uploadUrl.pathname).toBe('/api/video/references/upload');
+    expect(prepared.filePath).toMatch(/^video-references\/user-1\//);
+
+    const putResponse = await uploadVideoReference(
+      new Request(prepared.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'video/mp4' },
+        body: new Uint8Array([1, 2, 3, 4])
+      })
+    );
+    expect(putResponse.status).toBe(200);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][0]).toBe(prepared.filePath);
+    expect(supabase.storage.from).not.toHaveBeenCalled();
+
+    const completeResponse = await uploadVideoReference(
+      new Request('https://webtomind.test/api/video/references/upload', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'complete',
+          filePath: prepared.filePath
+        })
+      })
+    );
+    const completed = await completeResponse.json();
+    expect(completeResponse.status).toBe(200);
+    expect(new URL(completed.mediaUrl).searchParams.has('X-Amz-Signature')).toBe(true);
+    expect(supabase.storage.from).not.toHaveBeenCalled();
+  });
+
+  it('stores a workspace upload through the public media route without Supabase Storage', async () => {
+    configureR2();
+    const put = vi.fn(async () => ({ size: 3 }));
+    vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', { put });
+
+    const response = await uploadWorkspaceMedia(
+      new Request('https://webtomind.test/api/media/upload?name=note.png', {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/png' },
+        body: new Uint8Array([9, 8, 7])
+      })
+    );
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(String(put.mock.calls[0][0])).toMatch(/^public-media\/generated-images\/user-1\//);
+    expect(body.url).toContain('/api/media/public?key=');
     expect(supabase.storage.from).not.toHaveBeenCalled();
   });
 });

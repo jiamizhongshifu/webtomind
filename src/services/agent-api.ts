@@ -894,12 +894,18 @@ export async function uploadVideoReferenceMedia(
     throw new Error(extractApiErrorMessage(prepared, '参考素材上传准备失败。'));
   }
 
-  const uploadResponse = await fetch(String(prepared.uploadUrl), {
+  const uploadHeaders: Record<string, string> = {
+    'Content-Type': file.type,
+    'cache-control': '31536000'
+  };
+  const uploadTarget = new URL(String(prepared.uploadUrl), API_BASE || 'https://webtomind.com');
+  const apiOrigin = new URL(API_BASE || uploadTarget.origin, uploadTarget.origin).origin;
+  if (uploadTarget.origin === apiOrigin && authToken) {
+    uploadHeaders.Authorization = `Bearer ${authToken}`;
+  }
+  const uploadResponse = await fetch(uploadTarget.toString(), {
     method: 'PUT',
-    headers: {
-      'Content-Type': file.type,
-      'cache-control': '31536000'
-    },
+    headers: uploadHeaders,
     body: file
   });
   if (!uploadResponse.ok) {

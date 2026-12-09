@@ -29,6 +29,7 @@ import adminPromptCaseDraftImportHandler from '../api/admin/prompt-case-drafts/i
 import adminPromptCaseDraftPublishHandler from '../api/admin/prompt-case-drafts/[id]/publish';
 import adminPromptCasesHandler from '../api/admin/prompt-cases';
 import publicMediaHandler from '../api/media/public';
+import mediaUploadHandler from '../api/media/upload';
 import adminPromptCasesUploadHandler from '../api/admin/prompt-cases/upload';
 import authMeHandler from '../api/auth/me';
 import analyticsConversionEventHandler from '../api/analytics/conversion-event';
@@ -1156,6 +1157,7 @@ const WORKER_API_ROUTES = new Map<
   ],
   ['/api/admin/prompt-cases', adminPromptCasesHandler],
   ['/api/media/public', publicMediaHandler],
+  ['/api/media/upload', mediaUploadHandler],
   ['/api/admin/prompt-cases/upload', adminPromptCasesUploadHandler],
   ['/api/admin/prompt-case-drafts', adminPromptCaseDraftsHandler],
   [
