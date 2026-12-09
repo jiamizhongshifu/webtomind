@@ -46,9 +46,12 @@ async function readBodyWithLimit(
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  for (
+    let result = await reader.read();
+    !result.done;
+    result = await reader.read()
+  ) {
+    const value = result.value;
     if (!value) continue;
     total += value.byteLength;
     if (total > maxBytes) {
