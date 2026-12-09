@@ -1,3 +1,4 @@
+import { putPublicMedia } from '../utils/media-storage/public-media.js';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 export type MarketingEmailType = 'welcome' | 'case_digest' | 'limited_offer';
@@ -325,23 +326,10 @@ export async function generateMarketingHeroImage(
     if (!bytes) return null;
 
     const path = `${campaignKey.replace(/[^a-z0-9_-]/gi, '-')}/${Date.now()}.png`;
-    const { error: uploadError } = await supabase.storage
-      .from(MARKETING_ASSET_BUCKET)
-      .upload(path, bytes, {
-        contentType: 'image/png',
-        upsert: true
-      });
-
-    if (uploadError) {
-      console.warn('[MarketingEmail] hero upload failed:', uploadError.message);
-      return null;
-    }
-
-    const { data: publicUrl } = supabase.storage
-      .from(MARKETING_ASSET_BUCKET)
-      .getPublicUrl(path);
-
-    return publicUrl.publicUrl || null;
+    const { url } = await putPublicMedia(supabase, MARKETING_ASSET_BUCKET, {
+      key: path, body: bytes, contentType: 'image/png', upsert: true
+    });
+    return url;
   } catch (error) {
     console.warn('[MarketingEmail] hero generation skipped:', error);
     return null;

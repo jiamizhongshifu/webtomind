@@ -4,7 +4,6 @@ import { getSupabaseAdmin } from '../utils/auth.js';
 import {
   buildMediaMetadata,
   buildClientMediaUrls,
-  createMediaStorageAdapter,
   createMediaStorageAdapters
 } from '../utils/media-storage/index.js';
 import {
@@ -17,10 +16,9 @@ import {
   type ArkVideoStatusResult
 } from '../../src/shared/ark-video-api.js';
 import {
-  fetchModelWithTimeout,
-  readResponseArrayBufferWithLimit
+  fetchModelWithTimeout
 } from '../utils/model-fetch.js';
-import { fetchTrustedRemoteWithTimeout } from '../utils/safe-remote-url.js';
+import { getGeneratedVideoBucket, storeProviderVideo, VIDEO_SIGNED_URL_EXPIRES_IN, videoMediaMetadata } from './storage.js';
 
 type VideoTaskStatus =
   | 'queued'
@@ -81,7 +79,6 @@ export interface VideoTaskRunnerResult {
   refundFailed?: boolean;
 }
 
-const VIDEO_SIGNED_URL_EXPIRES_IN = 60 * 60 * 24;
 const VIDEO_TASK_LEASE_SECONDS = 120;
 const VIDEO_TASK_DEADLINE_MS = 45 * 60 * 1000;
 class VideoProviderHttpError extends Error {
@@ -93,11 +90,6 @@ class VideoProviderHttpError extends Error {
   }
 }
 const VIDEO_TASK_CLAIM_RETRY_DELAY_SECONDS = 5;
-const MAX_PROVIDER_VIDEO_BYTES = 256 * 1024 * 1024;
-
-function getGeneratedVideoBucket(): string {
-  return process.env.GENERATED_VIDEO_BUCKET || 'user-generated-videos';
-}
 
 function getRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -339,95 +331,7 @@ function deferAfterClaimMiss(
   };
 }
 
-function getVideoExtension(
-  contentType: string | null,
-  fallback: unknown
-): string {
-  if (contentType?.includes('webm')) return 'webm';
-  if (contentType?.includes('quicktime')) return 'mov';
-  if (fallback === 'webm') return 'webm';
-  if (fallback === 'mov') return 'mov';
-  return 'mp4';
-}
 
-async function storeProviderVideo(
-  sb: SupabaseClient,
-  task: VideoGenerationTaskRecord,
-  videoUrl: string,
-  options: { headers?: Record<string, string> } = {}
-) {
-  const response = await fetchTrustedRemoteWithTimeout(
-    videoUrl,
-    { headers: options.headers },
-    30_000
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Provider video download failed with status ${response.status}`
-    );
-  }
-
-  const request = getRecord(task.request_payload);
-  const contentType =
-    response.headers.get('content-type') ||
-    (request.outputFormat === 'mov'
-      ? 'video/quicktime'
-      : request.outputFormat === 'webm'
-        ? 'video/webm'
-        : 'video/mp4');
-  if (
-    !contentType.toLowerCase().startsWith('video/') &&
-    !contentType.toLowerCase().startsWith('application/octet-stream')
-  ) {
-    throw new Error(
-      `Provider video returned unsupported content type: ${contentType}`
-    );
-  }
-  const bytes = await readResponseArrayBufferWithLimit(
-    response,
-    MAX_PROVIDER_VIDEO_BYTES,
-    { timeoutMs: 90_000, label: 'provider video download' }
-  );
-  const extension = getVideoExtension(contentType, request.outputFormat);
-  const key = `${task.user_id}/${task.id}/${crypto.randomUUID()}.${extension}`;
-  const storage = createMediaStorageAdapter({
-    supabase: sb,
-    defaultBucket: getGeneratedVideoBucket()
-  });
-
-  const record = await storage.putObject({
-    key,
-    body: bytes,
-    contentType,
-    cacheControl: '31536000',
-    byteSize: bytes.byteLength
-  });
-  const signedUrl = await storage.signReadUrl({
-    locator: {
-      provider: record.provider,
-      bucket: record.bucket,
-      key: record.key
-    },
-    expiresIn: VIDEO_SIGNED_URL_EXPIRES_IN,
-    fallbackUrl: record.publicUrl
-  });
-  if (!signedUrl) {
-    await storage.deleteObjects([
-      {
-        provider: record.provider,
-        bucket: record.bucket,
-        key: record.key
-      }
-    ]);
-    throw new Error('Video signed URL failed: empty URL');
-  }
-
-  return {
-    record,
-    signedUrl,
-    byteSize: bytes.byteLength
-  };
-}
 
 export async function signVideoGeneration(
   sb: SupabaseClient,
@@ -438,7 +342,7 @@ export async function signVideoGeneration(
       supabase: sb,
       defaultBucket: generation.storage_bucket || getGeneratedVideoBucket()
     }),
-    generation.metadata,
+    videoMediaMetadata(generation),
     VIDEO_SIGNED_URL_EXPIRES_IN,
     { videoUrl: generation.video_url, posterUrl: generation.poster_url }
   );

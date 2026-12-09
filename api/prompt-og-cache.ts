@@ -1,3 +1,7 @@
+import { getR2MediaBucketName } from './utils/media-storage/r2-binding-storage.js';
+import {
+  createMediaStorageAdapter, createMediaStorageAdapters, downloadMediaObject
+} from './utils/media-storage/index.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   PROMPT_OG_IMAGE_VERSION,
@@ -22,9 +26,7 @@ export type PromptOgIdentifier = {
 
 export type PromptOgCacheHit = {
   arrayBuffer: ArrayBuffer;
-  bucket: string;
   key: string;
-  publicUrl: string;
 };
 
 function getRuntimeEnvValue(key: string): string | undefined {
@@ -80,60 +82,35 @@ export function buildPromptOgImageUrl(
   return url.toString();
 }
 
-export function getPromptOgCachePublicUrl(
-  client: SupabaseClient,
-  bucket: string,
-  key: string
-): string {
-  const publicBaseUrl = getRuntimeEnvValue('PROMPT_OG_CACHE_PUBLIC_BASE_URL');
-  if (publicBaseUrl) {
-    return `${publicBaseUrl.replace(/\/+$/, '')}/${key}`;
-  }
-
-  const { data } = client.storage.from(bucket).getPublicUrl(key);
-  return data.publicUrl || '';
-}
-
 export async function readPromptOgCache(
   key: string
 ): Promise<PromptOgCacheHit | null> {
-  const client = getSupabaseStorageClient();
-  if (!client) return null;
+  const supabase = getSupabaseStorageClient();
+  if (!supabase) return null;
 
   const bucket = getPromptOgCacheBucket();
-  const { data, error } = await client.storage.from(bucket).download(key);
-  if (error || !data) {
-    if (error && getRuntimeEnvValue('PROMPT_OG_CACHE_DEBUG') === 'true') {
-      console.warn('[PromptOg] cache read failed:', error.message);
-    }
-    return null;
-  }
-
-  return {
-    arrayBuffer: await data.arrayBuffer(),
-    bucket,
-    key,
-    publicUrl: getPromptOgCachePublicUrl(client, bucket, key)
-  };
+  const adapters = createMediaStorageAdapters({ supabase, defaultBucket: bucket });
+  const arrayBuffer = await downloadMediaObject(
+    adapters,
+    { provider: 'r2', bucket: getR2MediaBucketName(), key },
+    { provider: 'supabase', bucket, key }
+  );
+  return arrayBuffer ? { arrayBuffer, key } : null;
 }
 
 export async function writePromptOgCache(
   key: string,
   bytes: Uint8Array
-): Promise<string | null> {
-  const client = getSupabaseStorageClient();
-  if (!client) return null;
+): Promise<void> {
+  const supabase = getSupabaseStorageClient();
+  if (!supabase) return;
 
-  const bucket = getPromptOgCacheBucket();
-  const { error } = await client.storage.from(bucket).upload(key, bytes, {
+  const storage = createMediaStorageAdapter({ supabase, defaultBucket: getPromptOgCacheBucket() });
+  await storage.putObject({
+    key,
+    body: bytes,
     contentType: 'image/png',
     cacheControl: PROMPT_OG_CACHE_CONTROL,
     upsert: true
   });
-
-  if (error) {
-    throw error;
-  }
-
-  return getPromptOgCachePublicUrl(client, bucket, key) || null;
 }

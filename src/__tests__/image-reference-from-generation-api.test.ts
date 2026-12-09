@@ -105,6 +105,7 @@ describe('image reference import from generation', () => {
       }
     ).__WEBTOMIND_MEDIA_BUCKET;
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it('reads R2-backed history directly instead of signing it as Supabase storage', async () => {
@@ -199,4 +200,45 @@ describe('image reference import from generation', () => {
       }
     });
   });
+  it('imports a migrated reference into R2 in dual mode without writing Supabase Storage', async () => {
+    vi.stubEnv('MEDIA_STORAGE_PROVIDER', 'dual');
+    vi.stubEnv('MEDIA_PUBLIC_BASE_URL', '');
+    vi.stubEnv('R2_S3_ENDPOINT', 'https://r2.test');
+    vi.stubEnv('R2_ACCESS_KEY_ID', 'test-access');
+    vi.stubEnv('R2_SECRET_ACCESS_KEY', 'test-secret');
+    vi.stubEnv('MEDIA_R2_BUCKET', 'webtomind-media-prod');
+    const source = new Uint8Array([137, 80, 78, 71]);
+    const get = vi.fn(async () => ({ arrayBuffer: async () => source.buffer }));
+    const put = vi.fn(async () => ({ size: source.byteLength }));
+    vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', { get, put });
+    mockState.generation = {
+      id: 'legacy',
+      image_url: '',
+      prompt: 'legacy reference',
+      metadata: { storageBucket: 'legacy-references', storagePath: 'user-1/legacy.png' },
+      created_at: '2026-07-24T17:40:43.370Z'
+    };
+    const supabase = createSupabaseMock();
+    const handler = createImageReferenceFromGenerationHandler({
+      getCorsHeadersForRequest: corsHeaders,
+      getUserIdFromRequest: async () => 'user-1',
+      createSupabaseClient: () => supabase as never
+    });
+
+    const response = await handler(new Request(
+      'https://webtomind.test/api/image/references/from-generation',
+      { method: 'POST', body: JSON.stringify({ generationId: 'legacy' }) }
+    ));
+
+    expect(response.status).toBe(200);
+    expect(get).toHaveBeenCalledExactlyOnceWith('supabase-migrated/legacy-references/user-1/legacy.png');
+    expect(put).toHaveBeenCalledOnce();
+    expect((await response.json()).reference.thumbnailUrl).toContain('X-Amz-Signature=');
+    expect(supabase.storage.from).not.toHaveBeenCalled();
+    expect(mockState.insertedReference).toMatchObject({
+      storage_bucket: 'webtomind-media-prod',
+      metadata: { storageProvider: 'r2', media: { original: { provider: 'r2' } } }
+    });
+  });
+
 });

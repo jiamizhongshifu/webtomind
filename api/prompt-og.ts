@@ -1,7 +1,9 @@
+import { parseR2SignedStorageUrl } from './utils/media-storage/r2-s3-storage.js';
 import type { VercelRequest, VercelResponse } from './utils/vercel-types';
 import sharp, { type Sharp } from 'sharp';
 import {
   buildPromptOgCacheKey,
+  buildPromptOgImageUrl,
   PROMPT_OG_RESPONSE_CACHE_CONTROL,
   readPromptOgCache,
   writePromptOgCache
@@ -33,7 +35,8 @@ export function isAllowedPromptOgImageUrl(imageUrl: string): boolean {
       hostname === 'webtomind.com' ||
       hostname.endsWith('.webtomind.com') ||
       hostname.endsWith('.supabase.co') ||
-      hostname.endsWith('.r2.dev')
+      hostname.endsWith('.r2.dev') ||
+      parseR2SignedStorageUrl(imageUrl) !== null
     );
   } catch {
     return false;
@@ -187,9 +190,9 @@ export default async function handler(
         res.setHeader('X-Prompt-Og-Version', PROMPT_OG_IMAGE_VERSION);
         res.setHeader('X-Prompt-Og-Cache', 'HIT');
         res.setHeader('X-Prompt-Og-Cache-Key', cached.key);
-        if (cached.publicUrl) {
-          res.setHeader('X-Prompt-Og-Cache-Url', cached.publicUrl);
-        }
+        res.setHeader('X-Prompt-Og-Cache-Url', buildPromptOgImageUrl({
+          locale: requestedLocale, slug: slug || undefined, id: slug ? undefined : id
+        }));
         sendPromptOgPng(req, res, Buffer.from(cached.arrayBuffer));
         return;
       }

@@ -1,11 +1,12 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { readResponseArrayBufferWithLimit } from '../../utils/model-fetch.js';
+import { putPublicMedia } from '../../utils/media-storage/public-media.js';
+import { createClient } from '@supabase/supabase-js';
 import { getCorsHeadersForRequest } from '../../utils/auth';
 import { assertPromptCaseAdmin } from '../prompt-case-auth';
 
 export const config = { runtime: 'edge' };
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const SIGNED_UPLOAD_EXPIRES_IN = 60 * 60 * 2;
 
 function getPromptCaseBucket() {
   return (
@@ -60,46 +61,6 @@ function createPromptCaseFilePath(userId: string | undefined, mimeType: string) 
   return `prompt-case-covers/${userId || 'admin'}/${month}/${Date.now()}-${random}.${ext}`;
 }
 
-function getPromptCasePublicUrl(
-  supabase: SupabaseClient,
-  filePath: string
-) {
-  const { data: publicData } = supabase.storage
-    .from(getPromptCaseBucket())
-    .getPublicUrl(filePath);
-  return publicData?.publicUrl || '';
-}
-
-async function createSignedUploadUrl(input: {
-  supabaseUrl: string;
-  supabaseKey: string;
-  filePath: string;
-}) {
-  const endpoint = `${input.supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/upload/sign/${getPromptCaseBucket()}/${input.filePath}`;
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      apikey: input.supabaseKey,
-      Authorization: `Bearer ${input.supabaseKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ expiresIn: SIGNED_UPLOAD_EXPIRES_IN })
-  });
-  const result = (await response.json().catch(() => ({}))) as {
-    url?: string;
-    error?: string;
-    message?: string;
-  };
-  if (!response.ok || !result.url) {
-    throw new Error(
-      result.error || result.message || 'Failed to create signed upload URL'
-    );
-  }
-  return result.url.startsWith('http')
-    ? result.url
-    : `${input.supabaseUrl.replace(/\/+$/, '')}/storage/v1${result.url}`;
-}
-
 export default async function handler(request: Request) {
   const corsHeaders = getCorsHeadersForRequest(request);
 
@@ -130,119 +91,49 @@ export default async function handler(request: Request) {
     );
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    imageBase64?: string;
-    mimeType?: string;
-    fileSizeBytes?: number;
-    uploadMode?: 'base64' | 'signed-url';
-  };
-
-  if (body.uploadMode === 'signed-url') {
-    const mimeType = body.mimeType || 'image/png';
-    if (!mimeType.startsWith('image/')) {
-      return jsonResponse({ error: '仅支持图片格式' }, corsHeaders, 400);
-    }
-    const fileSizeBytes = Number(body.fileSizeBytes || 0);
-    if (fileSizeBytes > MAX_IMAGE_BYTES) {
-      return jsonResponse(
-        {
-          error: `图片超过 ${Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)}MB 大小限制`
-        },
-        corsHeaders,
-        413
-      );
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseKey);
-    const filePath = createPromptCaseFilePath(admin.userId, mimeType);
+  const requestType = request.headers.get('Content-Type') || '';
+  let mimeType: string;
+  let bytes: ArrayBuffer | Uint8Array;
+  if (requestType.startsWith('image/')) {
+    mimeType = requestType;
     try {
-      const uploadUrl = await createSignedUploadUrl({
-        supabaseUrl,
-        supabaseKey,
-        filePath
-      });
-      const imageUrl = getPromptCasePublicUrl(supabase, filePath);
-      return jsonResponse(
-        {
-          success: true,
-          uploadMode: 'signed-url',
-          uploadUrl,
-          imageUrl,
-          filePath,
-          bucket: getPromptCaseBucket(),
-          expiresIn: SIGNED_UPLOAD_EXPIRES_IN
-        },
-        corsHeaders
+      bytes = await readResponseArrayBufferWithLimit(
+        new Response(request.body, { headers: request.headers }), MAX_IMAGE_BYTES
       );
-    } catch (signError) {
-      console.error('[PromptCaseUpload] signed upload URL failed:', signError);
-      return jsonResponse(
-        {
-          error:
-            signError instanceof Error
-              ? `图片上传签名失败: ${signError.message}`
-              : '图片上传签名失败'
-        },
-        corsHeaders,
-        500
-      );
+    } catch {
+      return jsonResponse({ error: '图片无法读取或超过 20MB 大小限制' }, corsHeaders, 413);
     }
+  } else {
+    const body = (await request.json().catch(() => ({}))) as {
+      imageBase64?: string;
+      mimeType?: string;
+    };
+    const parsed = parseBase64Payload(body.imageBase64 || '');
+    if (!parsed) {
+      return jsonResponse({ error: '图片数据格式错误' }, corsHeaders, 400);
+    }
+    mimeType = body.mimeType || parsed.mimeType;
+    if (Math.ceil((parsed.base64.length * 3) / 4) > MAX_IMAGE_BYTES) {
+      return jsonResponse({ error: '图片超过 20MB 大小限制' }, corsHeaders, 413);
+    }
+    bytes = Uint8Array.from(atob(parsed.base64), (char) => char.charCodeAt(0));
   }
-
-  const parsed = parseBase64Payload(body.imageBase64 || '');
-  if (!parsed) {
-    return jsonResponse({ error: '图片数据格式错误' }, corsHeaders, 400);
-  }
-  const mimeType = body.mimeType || parsed.mimeType;
-  if (!mimeType.startsWith('image/')) {
+  if (!mimeType.startsWith('image/') || !bytes.byteLength) {
     return jsonResponse({ error: '仅支持图片格式' }, corsHeaders, 400);
   }
-
-  const estimatedBytes = Math.ceil((parsed.base64.length * 3) / 4);
-  if (estimatedBytes > MAX_IMAGE_BYTES) {
-    return jsonResponse(
-      {
-        error: `图片超过 ${Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)}MB 大小限制`
-      },
-      corsHeaders,
-      413
-    );
+  if (bytes.byteLength > MAX_IMAGE_BYTES) {
+    return jsonResponse({ error: '图片超过 20MB 大小限制' }, corsHeaders, 413);
   }
 
   const supabase = createClient(supabaseUrl, supabaseKey);
   const filePath = createPromptCaseFilePath(admin.userId, mimeType);
-
-  const binary = atob(parsed.base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+  try {
+    const { url: imageUrl } = await putPublicMedia(supabase, getPromptCaseBucket(), {
+      key: filePath, body: bytes, contentType: mimeType
+    }, new URL(request.url).origin);
+    return jsonResponse({ success: true, imageUrl, filePath }, corsHeaders);
+  } catch (error) {
+    console.error('[PromptCaseUpload] upload failed:', error);
+    return jsonResponse({ error: '图片上传失败' }, corsHeaders, 500);
   }
-
-  const { error: uploadError } = await supabase.storage
-    .from(getPromptCaseBucket())
-    .upload(filePath, bytes, {
-      contentType: mimeType,
-      cacheControl: '31536000',
-      upsert: false
-    });
-
-  if (uploadError) {
-    console.error('[PromptCaseUpload] upload failed:', uploadError);
-    return jsonResponse(
-      { error: `图片上传失败: ${uploadError.message}` },
-      corsHeaders,
-      500
-    );
-  }
-
-  const imageUrl = getPromptCasePublicUrl(supabase, filePath);
-  if (!imageUrl) {
-    return jsonResponse(
-      { error: '上传成功但无法获取访问 URL' },
-      corsHeaders,
-      500
-    );
-  }
-
-  return jsonResponse({ success: true, imageUrl, filePath }, corsHeaders);
 }

@@ -46,6 +46,7 @@ export interface PutMediaObjectInput {
   body: ArrayBuffer | Uint8Array | Blob | Buffer;
   contentType: string;
   cacheControl?: string;
+  upsert?: boolean;
   width?: number;
   height?: number;
   duration?: number;
@@ -63,6 +64,7 @@ export interface MediaStorageAdapter {
   putObject(input: PutMediaObjectInput): Promise<MediaObjectRecord>;
   signReadUrl(input: SignReadUrlInput): Promise<string | null>;
   deleteObjects(locators: MediaObjectLocator[]): Promise<void>;
+  hasObject?(locator: MediaObjectLocator): Promise<boolean>;
   downloadObject(locator: MediaObjectLocator): Promise<ArrayBuffer | null>;
 }
 

@@ -5,6 +5,7 @@ import {
   buildClientMediaUrls,
   createMediaStorageAdapter,
   createMediaStorageAdapters,
+  downloadMediaObject,
   getVariantLocators,
   getVariantRecord,
   safeUpsertMediaObjectRecords,
@@ -310,7 +311,14 @@ describe('media storage adapter provider boundaries', () => {
         key: 'missing.png'
       })
     ).resolves.toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(
+      adapter?.hasObject?.({ provider: 'r2', bucket: 'r2-images', key: 'missing (1).png' })
+    ).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      new URL('https://account.r2.cloudflarestorage.com/r2-images/missing%20%281%29.png'),
+      expect.objectContaining({ method: 'HEAD' })
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('prefers the Worker R2 binding while keeping S3 URL signing as fallback', async () => {
@@ -332,7 +340,7 @@ describe('media storage adapter provider boundaries', () => {
     } as unknown as MediaStorageAdapter;
 
     const adapter = createR2BindingMediaStorageAdapter({
-      bucket: { put, get, delete: remove },
+      bucket: { put, get, head: vi.fn(), delete: remove },
       defaultBucket: 'webtomind-media-prod',
       publicBaseUrl: '',
       signReadUrlFallback: signer
@@ -493,5 +501,79 @@ describe('media object registry', () => {
       '[MediaStorage] media_objects upsert failed',
       expect.any(Error)
     );
+  });
+});
+
+describe('historical media read order', () => {
+  const legacy = { provider: 'supabase', bucket: 'legacy-images', key: 'user/old file.png' } as const;
+  const native = { provider: 'r2', bucket: 'webtomind-media-prod', key: 'user/native.png' } as const;
+  const copiedKey = 'supabase-migrated/legacy-images/user/old file.png';
+
+  it.each([
+    [native.key, [native.key]],
+    [copiedKey, [native.key, copiedKey]],
+    [null, [native.key, copiedKey]]
+  ] as const)('checks R2 existence before signing (%s)', async (hit, attempted) => {
+    const { supabase } = createSupabaseMock();
+    const head = vi.fn(async (key: string) => key === hit ? {} : null);
+    const r2 = createR2BindingMediaStorageAdapter({
+      bucket: { head, get: vi.fn(), put: vi.fn(), delete: vi.fn() },
+      defaultBucket: native.bucket,
+      publicBaseUrl: 'https://r2.test'
+    });
+    const adapters = { r2, supabase: createSupabaseMediaStorageAdapter(supabase as never, legacy.bucket) };
+
+    const url = await signMediaVariant(
+      adapters,
+      { media: { original: native } },
+      'original',
+      300,
+      'https://storage.test/storage/v1/object/public/legacy-images/user/old%20file.png'
+    );
+    expect(head.mock.calls.map(([key]) => key)).toEqual(attempted);
+    if (hit) {
+      expect(url).toBe(`https://r2.test/${hit.replace(' ', '%20')}`);
+      expect(supabase.storage.from).not.toHaveBeenCalled();
+    } else {
+      expect(url).toBe('signed://legacy-images/user/old file.png?expires=300');
+      expect(supabase.storage.from).toHaveBeenCalledExactlyOnceWith('legacy-images');
+    }
+  });
+
+  it('downloads the copied legacy object first and falls back to the original bucket', async () => {
+    const { supabase, downloadCalls } = createSupabaseMock();
+    const bytes = new TextEncoder().encode('copied').buffer;
+    const get = vi.fn(async (_key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null> => ({ arrayBuffer: async () => bytes }));
+    const r2 = createR2BindingMediaStorageAdapter({
+      bucket: { head: vi.fn(), get, put: vi.fn(), delete: vi.fn() }
+    });
+    const adapters = { r2, supabase: createSupabaseMediaStorageAdapter(supabase as never, 'another-bucket') };
+
+    await expect(downloadMediaObject(adapters, legacy)).resolves.toEqual(bytes);
+    expect(get).toHaveBeenCalledExactlyOnceWith(copiedKey);
+    expect(downloadCalls).toEqual([]);
+
+    get.mockResolvedValueOnce(null);
+    const fallback = await downloadMediaObject(adapters, legacy);
+    expect(new TextDecoder().decode(fallback!)).toBe('body:legacy-images/user/old file.png');
+    expect(downloadCalls).toEqual([{ bucket: legacy.bucket, key: legacy.key }]);
+  });
+
+  it('keeps the old locator when metadata contains both original locations', async () => {
+    const { supabase } = createSupabaseMock();
+    const head = vi.fn(async (key: string) => key === copiedKey ? {} : null);
+    const r2 = createR2BindingMediaStorageAdapter({
+      bucket: { head, get: vi.fn(), put: vi.fn(), delete: vi.fn() },
+      defaultBucket: native.bucket,
+      publicBaseUrl: 'https://r2.test'
+    });
+    const url = await signMediaVariant(
+      { r2, supabase: createSupabaseMediaStorageAdapter(supabase as never, legacy.bucket) },
+      { r2Bucket: native.bucket, r2Key: native.key, storageBucket: legacy.bucket, storagePath: legacy.key },
+      'original',
+      300
+    );
+    expect(head.mock.calls.map(([key]) => key)).toEqual([native.key, copiedKey]);
+    expect(url).toBe('https://r2.test/supabase-migrated/legacy-images/user/old%20file.png');
   });
 });

@@ -6,14 +6,19 @@ import type {
   SignReadUrlInput
 } from './types.js';
 
-interface R2ObjectBody {
+interface R2ObjectMetadata {
+  size?: number;
+  httpMetadata?: { contentType?: string };
+}
+
+interface R2ObjectBody extends R2ObjectMetadata {
+  body?: ReadableStream<Uint8Array>;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
 interface R2Object extends R2ObjectBody {
   etag?: string;
   httpEtag?: string;
-  size?: number;
 }
 
 interface R2PutOptions {
@@ -29,7 +34,8 @@ export interface R2BucketBinding {
     value: ArrayBuffer | Uint8Array | Blob | ReadableStream,
     options?: R2PutOptions
   ): Promise<R2Object | null>;
-  get(key: string): Promise<R2ObjectBody | null>;
+  head(key: string): Promise<R2ObjectMetadata | null>;
+  get(key: string, options?: { range: { offset: number; length: number } }): Promise<R2ObjectBody | null>;
   delete(keys: string | string[]): Promise<void>;
 }
 
@@ -41,7 +47,7 @@ function getEnv(name: string): string {
   return typeof process !== 'undefined' ? process.env[name] || '' : '';
 }
 
-function getDefaultBucketName(): string {
+export function getR2MediaBucketName(): string {
   return (
     getEnv('MEDIA_R2_BUCKET') ||
     getEnv('R2_BUCKET_NAME') ||
@@ -84,7 +90,7 @@ export function createR2BindingMediaStorageAdapter(options: {
   const bucket = options.bucket || getRuntimeR2BucketBinding();
   if (!bucket) return null;
 
-  const defaultBucket = options.defaultBucket || getDefaultBucketName();
+  const defaultBucket = options.defaultBucket || getR2MediaBucketName();
   const publicBaseUrl =
     options.publicBaseUrl === undefined ? getPublicBaseUrl() : options.publicBaseUrl;
 
@@ -142,6 +148,10 @@ export function createR2BindingMediaStorageAdapter(options: {
         .map((locator) => locator.key);
       if (keys.length === 0) return;
       await bucket.delete(keys.length === 1 ? keys[0] : keys);
+    },
+
+    async hasObject(locator) {
+      return locator.provider === 'r2' && Boolean(await bucket.head(locator.key));
     },
 
     async downloadObject(locator: MediaObjectLocator): Promise<ArrayBuffer | null> {

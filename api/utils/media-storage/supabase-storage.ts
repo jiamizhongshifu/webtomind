@@ -29,7 +29,7 @@ export function createSupabaseMediaStorageAdapter(
         .upload(input.key, uploadBody, {
           contentType: input.contentType,
           cacheControl: input.cacheControl || '31536000',
-          upsert: false
+          upsert: input.upsert ?? false
         });
 
       if (error) {

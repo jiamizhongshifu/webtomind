@@ -74,7 +74,9 @@ function encodeKey(key: string): string {
   return key
     .replace(/^\/+/, '')
     .split('/')
-    .map((part) => encodeURIComponent(part))
+    .map((part) => encodeURIComponent(part).replace(/[!'()*]/g, (character) =>
+      `%${character.charCodeAt(0).toString(16).toUpperCase()}`
+    ))
     .join('/');
 }
 
@@ -209,6 +211,26 @@ export function hasR2S3Config(): boolean {
   return Boolean(buildConfig());
 }
 
+function parseConfiguredR2Url(config: R2S3Config, value: string) {
+  try {
+    const url = new URL(value);
+    const endpoint = new URL(config.endpoint);
+    const prefix = `${endpoint.pathname.replace(/\/$/, '')}/${config.bucket}/`;
+    if (url.origin !== endpoint.origin || !url.pathname.startsWith(prefix) ||
+        !url.searchParams.has('X-Amz-Signature')) return null;
+    const key = url.pathname.slice(prefix.length).split('/').map(decodeURIComponent).join('/');
+    return key ? { url, key } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseR2SignedStorageUrl(value: string): MediaObjectLocator | null {
+  const config = buildConfig();
+  const parsed = config && parseConfiguredR2Url(config, value);
+  return config && parsed ? { provider: 'r2', bucket: config.bucket, key: parsed.key } : null;
+}
+
 // Stored import URLs may outlive their seven-day S3 signature. Only re-sign
 // objects belonging to our configured endpoint and bucket.
 export async function refreshR2SignedStorageUrl(
@@ -216,23 +238,10 @@ export async function refreshR2SignedStorageUrl(
   expiresIn = 60 * 60 * 24 * 7
 ): Promise<string> {
   const config = buildConfig();
-  if (!config) return value;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return value;
-  }
-  const endpoint = new URL(config.endpoint);
-  const prefix = `${endpoint.pathname.replace(/\/$/, '')}/${config.bucket}/`;
-  if (
-    url.origin !== endpoint.origin ||
-    !url.pathname.startsWith(prefix) ||
-    !url.searchParams.has('X-Amz-Signature')
-  )
-    return value;
-  const date = url.searchParams.get('X-Amz-Date') || '';
-  const duration = Number(url.searchParams.get('X-Amz-Expires'));
+  const parsed = config && parseConfiguredR2Url(config, value);
+  if (!config || !parsed) return value;
+  const date = parsed.url.searchParams.get('X-Amz-Date') || '';
+  const duration = Number(parsed.url.searchParams.get('X-Amz-Expires'));
   const timestamp = Date.parse(
     date.replace(
       /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/,
@@ -243,23 +252,11 @@ export async function refreshR2SignedStorageUrl(
     Number.isFinite(timestamp) &&
     duration > 0 &&
     timestamp + duration * 1000 > Date.now() + 60_000
-  )
-    return value;
-  let key: string;
-  try {
-    key = url.pathname
-      .slice(prefix.length)
-      .split('/')
-      .map(decodeURIComponent)
-      .join('/');
-  } catch {
-    return value;
-  }
-  if (!key) return value;
+  ) return value;
   return createPresignedUrl({
     config,
     bucket: config.bucket,
-    key,
+    key: parsed.key,
     expiresIn: Math.min(604800, Math.max(1, expiresIn))
   });
 }
@@ -339,6 +336,19 @@ export function createR2S3MediaStorageAdapter(): MediaStorageAdapter | null {
           throw new Error(`R2 delete failed with status ${response.status}`);
         }
       }
+    },
+
+    async hasObject(locator) {
+      if (locator.provider !== 'r2') return false;
+      const { url, headers } = await signHeadersRequest({
+        config,
+        method: 'HEAD',
+        bucket: locator.bucket,
+        key: locator.key,
+        payloadHash: await sha256Hex('')
+      });
+      const response = await fetch(url, { method: 'HEAD', headers });
+      return response.ok;
     },
 
     async downloadObject(locator: MediaObjectLocator): Promise<ArrayBuffer | null> {

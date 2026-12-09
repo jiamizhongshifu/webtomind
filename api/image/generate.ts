@@ -1,3 +1,4 @@
+import { signReferenceImage, type ReferenceStorageRow } from './references/storage.js';
 import {
   getImageModelReadiness,
   imageModelReadinessFailure,
@@ -17,6 +18,9 @@ import {
   buildMediaMetadata,
   createMediaStorageAdapter,
   createMediaStorageAdapters,
+  getVariantRecord,
+  signMediaVariant,
+  parseSupabaseObjectUrl,
   safeUpsertMediaObjectRecords,
   type MediaObjectRegistryInput,
   type MediaObjectRecord,
@@ -1446,7 +1450,7 @@ async function resolveImageReferences(
 
   const { data: ownedData, error } = await sb
     .from('image_reference_assets')
-    .select('id, role, label, storage_bucket, storage_path, mime_type')
+    .select('id, role, label, storage_bucket, storage_path, metadata, mime_type')
     .eq('user_id', userId)
     .is('deleted_at', null)
     .in('id', referenceImageIds);
@@ -1456,12 +1460,10 @@ async function resolveImageReferences(
     throw new Error('参考图加载失败，请稍后再试');
   }
 
-  const rows = (ownedData || []) as Array<{
+  const rows = (ownedData || []) as Array<ReferenceStorageRow & {
     id: string;
     role: string;
     label: string | null;
-    storage_bucket: string;
-    storage_path: string;
     mime_type: string;
   }>;
   const ownedIds = new Set(rows.map((row) => row.id));
@@ -1478,7 +1480,7 @@ async function resolveImageReferences(
     }
     const { data: sharedData, error: sharedError } = await sb
       .from('image_reference_assets')
-      .select('id, role, label, storage_bucket, storage_path, mime_type')
+      .select('id, role, label, storage_bucket, storage_path, metadata, mime_type')
       .is('deleted_at', null)
       .in('id', missingIds);
     if (sharedError || !sharedData || sharedData.length !== missingIds.length) {
@@ -1494,16 +1496,8 @@ async function resolveImageReferences(
       if (!row) {
         throw new Error('参考图不存在或无权访问');
       }
-      const { data: signed, error: signedError } = await sb.storage
-        .from(row.storage_bucket)
-        .createSignedUrl(row.storage_path, 60 * 60);
-      if (signedError || !signed?.signedUrl) {
-        console.error('[ImageGenerate] reference signed URL failed:', {
-          id: row.id,
-          storageBucket: row.storage_bucket,
-          storagePath: row.storage_path,
-          error: signedError
-        });
+      const signedUrl = await signReferenceImage(sb, row, 60 * 60);
+      if (!signedUrl) {
         throw new Error('参考图签名失败，请稍后再试');
       }
       return {
@@ -1513,7 +1507,7 @@ async function resolveImageReferences(
         storageBucket: row.storage_bucket,
         storagePath: row.storage_path,
         mimeType: row.mime_type,
-        signedUrl: signed.signedUrl
+        signedUrl
       };
     })
   );
@@ -1599,39 +1593,26 @@ async function resolveSourceGenerationReference(
     throw new Error('源图片不存在或无权访问');
   }
 
-  const metadata =
-    data.metadata && typeof data.metadata === 'object'
-      ? (data.metadata as Record<string, unknown>)
-      : {};
-  const storageBucket =
-    typeof metadata.storageBucket === 'string' ? metadata.storageBucket : '';
-  const storagePath =
-    typeof metadata.storagePath === 'string' ? metadata.storagePath : '';
-  if (!storageBucket || !storagePath) {
+  const record = getVariantRecord(data.metadata, 'original') ||
+    parseSupabaseObjectUrl(data.image_url || '');
+  if (!record) {
     throw new Error('源图片缺少可编辑的存储信息');
   }
 
-  const { data: signed, error: signedError } = await sb.storage
-    .from(storageBucket)
-    .createSignedUrl(storagePath, 60 * 60);
-  if (signedError || !signed?.signedUrl) {
-    console.error('[ImageGenerate] source generation signed URL failed:', {
-      sourceGenerationId,
-      storageBucket,
-      storagePath,
-      error: signedError
-    });
-    throw new Error('源图片签名失败，请稍后再试');
-  }
+  const signedUrl = await signMediaVariant(
+    createMediaStorageAdapters({ supabase: sb, defaultBucket: record.bucket }),
+    data.metadata, 'original', 60 * 60, data.image_url
+  );
+  if (!signedUrl) throw new Error('源图片签名失败，请稍后再试');
 
   return {
     id: sourceGenerationId,
     role: 'source',
     label: 'Source image',
-    storageBucket,
-    storagePath,
-    mimeType: 'image/png',
-    signedUrl: signed.signedUrl
+    storageBucket: record.bucket,
+    storagePath: record.key,
+    mimeType: 'contentType' in record ? String(record.contentType || 'image/png') : 'image/png',
+    signedUrl
   };
 }
 

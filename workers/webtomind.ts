@@ -1,3 +1,4 @@
+import { parseSingleByteRange } from '../api/utils/byte-range';
 import {
   apiMarketplaceRetiredResponse,
   isRetiredApiMarketplacePath
@@ -27,6 +28,7 @@ import adminPromptCaseDraftGenerateImagesHandler from '../api/admin/prompt-case-
 import adminPromptCaseDraftImportHandler from '../api/admin/prompt-case-drafts/import';
 import adminPromptCaseDraftPublishHandler from '../api/admin/prompt-case-drafts/[id]/publish';
 import adminPromptCasesHandler from '../api/admin/prompt-cases';
+import publicMediaHandler from '../api/media/public';
 import adminPromptCasesUploadHandler from '../api/admin/prompt-cases/upload';
 import authMeHandler from '../api/auth/me';
 import analyticsConversionEventHandler from '../api/analytics/conversion-event';
@@ -192,6 +194,7 @@ type R2ObjectBody = {
 };
 
 type R2BucketBinding = {
+  head(key: string): Promise<unknown>;
   get(
     key: string,
     options?: { range?: { offset: number; length?: number } }
@@ -1152,6 +1155,7 @@ const WORKER_API_ROUTES = new Map<
     adminPromptCaseAssetCoverageAnalyzeHandler
   ],
   ['/api/admin/prompt-cases', adminPromptCasesHandler],
+  ['/api/media/public', publicMediaHandler],
   ['/api/admin/prompt-cases/upload', adminPromptCasesUploadHandler],
   ['/api/admin/prompt-case-drafts', adminPromptCaseDraftsHandler],
   [
@@ -3307,28 +3311,6 @@ async function fetchStaticAsset(request: Request, env: Env): Promise<Response> {
   }
 
   return new Response(response.body, { status: response.status, headers });
-}
-
-function parseSingleByteRange(
-  value: string | null,
-  total: number
-): { offset: number; length: number } | null {
-  if (!value) return null;
-  const match = value.match(/^bytes=(\d+)-(\d*)$/);
-  if (!match) return null;
-  const offset = Number(match[1]);
-  const requestedEnd = match[2] ? Number(match[2]) : total - 1;
-  if (
-    !Number.isSafeInteger(offset) ||
-    !Number.isSafeInteger(requestedEnd) ||
-    offset < 0 ||
-    requestedEnd < offset ||
-    offset >= total
-  ) {
-    return null;
-  }
-  const end = Math.min(total - 1, requestedEnd);
-  return { offset, length: end - offset + 1 };
 }
 
 async function serveImageToolModel(

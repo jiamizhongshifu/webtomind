@@ -5,6 +5,12 @@ import {
 } from '../../utils/auth';
 import type { ImageReferenceRole } from '../../../src/shared/image-reference-types';
 
+import {
+  buildMediaMetadata,
+  createMediaStorageAdapter,
+  locatorFromRecord
+} from '../../utils/media-storage/index.js';
+
 export const config = { runtime: 'edge' };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -168,20 +174,18 @@ export default async function handler(request: Request) {
     bytes[i] = binary.charCodeAt(i);
   }
 
-  const { error: uploadError } = await supabase.storage
-    .from(referenceBucket)
-    .upload(filePath, bytes, {
-      contentType: mimeType,
-      cacheControl: '31536000',
-      upsert: false
-    });
-  if (uploadError) {
-    console.error('[ImageReferenceUpload] upload failed:', uploadError);
-    return jsonResponse(
-      { error: `图片上传失败: ${uploadError.message}` },
-      corsHeaders,
-      500
-    );
+  const storage = createMediaStorageAdapter({ supabase, defaultBucket: referenceBucket });
+  const record = await storage.putObject({
+    key: filePath,
+    body: bytes,
+    contentType: mimeType,
+    byteSize: bytes.byteLength
+  }).catch((error: unknown) => {
+    console.error('[ImageReferenceUpload] upload failed:', error);
+    return null;
+  });
+  if (!record) {
+    return jsonResponse({ error: '图片上传失败' }, corsHeaders, 500);
   }
 
   const role = sanitizeRole(body.role);
@@ -194,17 +198,21 @@ export default async function handler(request: Request) {
     .from('image_reference_assets')
     .insert({
       user_id: userId,
-      storage_bucket: referenceBucket,
-      storage_path: filePath,
+      storage_bucket: record.bucket,
+      storage_path: record.key,
       mime_type: mimeType,
-      file_size_bytes: estimatedBytes,
+      file_size_bytes: bytes.byteLength,
       role,
       label,
       description,
-      metadata: {
-        source: sourceApp ? 'create_app_runner' : 'image_create_page',
-        sourceApp
-      }
+      metadata: buildMediaMetadata({
+        storageProvider: record.provider,
+        original: record,
+        existing: {
+          source: sourceApp ? 'create_app_runner' : 'image_create_page',
+          sourceApp
+        }
+      })
     })
     .select(
       'id, role, label, description, storage_bucket, storage_path, mime_type, file_size_bytes, width, height, created_at'
@@ -213,7 +221,7 @@ export default async function handler(request: Request) {
 
   if (insertError || !row) {
     console.error('[ImageReferenceUpload] insert failed:', insertError);
-    await supabase.storage.from(referenceBucket).remove([filePath]);
+    await storage.deleteObjects([locatorFromRecord(record)]).catch(console.error);
     return jsonResponse(
       { error: '参考图保存失败', detail: insertError?.message || 'unknown' },
       corsHeaders,
@@ -221,14 +229,15 @@ export default async function handler(request: Request) {
     );
   }
 
-  const { data: signed } = await supabase.storage
-    .from(referenceBucket)
-    .createSignedUrl(filePath, SIGNED_URL_EXPIRES_IN);
+  const signedUrl = await storage.signReadUrl({
+    locator: locatorFromRecord(record),
+    expiresIn: SIGNED_URL_EXPIRES_IN
+  }).catch(() => null);
 
   return jsonResponse(
     {
       success: true,
-      reference: rowToClient(row, signed?.signedUrl || '')
+      reference: rowToClient(row, signedUrl || '')
     },
     corsHeaders
   );

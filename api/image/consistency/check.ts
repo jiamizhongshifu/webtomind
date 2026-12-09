@@ -1,3 +1,5 @@
+import { createMediaStorageAdapters, getVariantRecord, signMediaVariant } from '../../utils/media-storage/index.js';
+import { signReferenceImage, type ReferenceStorageRow } from '../references/storage.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getCorsHeadersForRequest,
@@ -41,12 +43,10 @@ interface ImageGenerationRow {
   metadata: ImageGenerationMetadata | null;
 }
 
-interface ReferenceRow {
+interface ReferenceRow extends ReferenceStorageRow {
   id: string;
   label: string | null;
   role: string;
-  storage_bucket: string;
-  storage_path: string;
   mime_type: string;
 }
 
@@ -234,16 +234,13 @@ async function resolveGenerationImageUrl(
   supabase: SupabaseClient,
   row: ImageGenerationRow
 ): Promise<string> {
-  const bucket = row.metadata?.storageBucket;
-  const path = row.metadata?.storagePath;
-  if (!bucket || !path) return row.image_url;
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(path, SIGNED_URL_EXPIRES_IN);
-  if (error || !data?.signedUrl) {
-    throw new Error('生成图签名失败');
-  }
-  return data.signedUrl;
+  const record = getVariantRecord(row.metadata, 'original');
+  const signedUrl = await signMediaVariant(
+    createMediaStorageAdapters({ supabase, defaultBucket: record?.bucket || 'user-generated-images' }),
+    row.metadata, 'original', SIGNED_URL_EXPIRES_IN, row.image_url
+  );
+  if (!signedUrl) throw new Error('生成图签名失败');
+  return signedUrl;
 }
 
 async function loadReferenceRows(
@@ -254,7 +251,7 @@ async function loadReferenceRows(
   if (referenceIds.length === 0) return [];
   const { data, error } = await supabase
     .from('image_reference_assets')
-    .select('id, label, role, storage_bucket, storage_path, mime_type')
+    .select('id, label, role, storage_bucket, storage_path, metadata, mime_type')
     .eq('user_id', userId)
     .is('deleted_at', null)
     .in('id', referenceIds);
@@ -272,13 +269,9 @@ async function resolveReferenceImageUrl(
   supabase: SupabaseClient,
   row: ReferenceRow
 ): Promise<string> {
-  const { data, error } = await supabase.storage
-    .from(row.storage_bucket)
-    .createSignedUrl(row.storage_path, SIGNED_URL_EXPIRES_IN);
-  if (error || !data?.signedUrl) {
-    throw new Error('参考图签名失败');
-  }
-  return data.signedUrl;
+  const signedUrl = await signReferenceImage(supabase, row, SIGNED_URL_EXPIRES_IN);
+  if (!signedUrl) throw new Error('参考图签名失败');
+  return signedUrl;
 }
 
 function buildGeminiPrompt(

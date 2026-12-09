@@ -1,8 +1,8 @@
+import { putPublicMedia } from '../../utils/media-storage/public-media.js';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
   BUCKET_NAME,
-  generateStoragePath,
-  getDefaultUploadOptions
+  generateStoragePath
 } from '../../utils/storage-utils';
 import {
   debugLog,
@@ -37,22 +37,10 @@ async function uploadMediaToStorage(
     bytes[i] = binaryString.charCodeAt(i);
   }
 
-  const uploadOptions = getDefaultUploadOptions(mimeType);
-
-  const { data, error } = await sb.storage
-    .from(BUCKET_NAME)
-    .upload(filePath, bytes, uploadOptions);
-
-  if (error) {
-    safeErrorLog('[API] Upload failed', error, { mimeType });
-    throw new Error(`媒体上传失败: ${error.message}`);
-  }
-
-  debugLog('[API] Upload successful', { mimeType, hasPath: !!data.path });
-
-  const { data: urlData } = sb.storage.from(BUCKET_NAME).getPublicUrl(filePath);
-
-  return urlData.publicUrl;
+  const { url } = await putPublicMedia(sb, BUCKET_NAME, {
+    key: filePath, body: bytes, contentType: mimeType
+  });
+  return url;
 }
 
 function collectEmbeddedMedia(content: string): EmbeddedMediaUpload[] {
