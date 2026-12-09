@@ -120,7 +120,13 @@ describe('cutover upload endpoints', () => {
 describe('remaining upload bypasses', () => {
   it('prepares a same-origin video reference upload and stores the PUT in R2', async () => {
     configureR2();
-    const put = vi.fn(async () => ({ size: 4 }));
+    const put = vi.fn<
+      (
+        key: string,
+        value: ArrayBuffer | Uint8Array | Blob | ReadableStream,
+        options?: { httpMetadata?: { contentType?: string } }
+      ) => Promise<{ size: number }>
+    >(async () => ({ size: 4 }));
     const head = vi.fn(async () => ({ size: 4 }));
     vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', { put, head });
 
@@ -171,7 +177,13 @@ describe('remaining upload bypasses', () => {
 
   it('stores a workspace upload through the public media route without Supabase Storage', async () => {
     configureR2();
-    const put = vi.fn(async () => ({ size: 3 }));
+    const put = vi.fn<
+      (
+        key: string,
+        value: ArrayBuffer | Uint8Array | Blob | ReadableStream,
+        options?: { httpMetadata?: { contentType?: string } }
+      ) => Promise<{ size: number }>
+    >(async () => ({ size: 3 }));
     vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', { put });
 
     const response = await uploadWorkspaceMedia(
