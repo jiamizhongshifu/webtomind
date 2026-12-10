@@ -824,4 +824,121 @@ describe('/api/content/prompt-cases', () => {
     expect(body.items).toHaveLength(1);
     expect(body.items[0].seoIndexable).toBeUndefined();
   });
+
+  describe('same-origin migrated public media output', () => {
+    const supabaseCover =
+      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/cover.webp';
+    const sameOriginCover =
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fcover.webp';
+    const privateBucketUrl =
+      'https://example.supabase.co/storage/v1/object/public/user-generated-images/user-1/a.webp';
+    const signedUrl =
+      'https://example.supabase.co/storage/v1/object/sign/generated-images/prompt-case-covers/signed.webp?token=abc';
+
+    it('rewrites allowlisted covers in plain (non-library) list responses', async () => {
+      rpcMock.mockResolvedValue({
+        data: {
+          cases: [
+            createPromptCaseRow({
+              image_url: supabaseCover,
+              image_urls: [supabaseCover, privateBucketUrl]
+            })
+          ],
+          total: 1,
+          navigationTotal: 1,
+          modelCounts: {},
+          categoryCounts: {}
+        },
+        error: null
+      });
+      const { default: handler } =
+        await import('../../api/content/prompt-cases');
+
+      const response = await handler(
+        new Request(
+          'https://webtomind.test/api/content/prompt-cases?locale=en-US'
+        )
+      );
+      const body = await response.json();
+      const serialized = JSON.stringify(body);
+
+      expect(response.status).toBe(200);
+      expect(body.cases).toHaveLength(1);
+      expect(body.cases[0].imageUrl).toBe(sameOriginCover);
+      expect(body.cases[0].imageUrls).toContain(sameOriginCover);
+      expect(body.cases[0].posterUrl).toBe(sameOriginCover);
+      expect(serialized).not.toContain(
+        '/storage/v1/object/public/generated-images/'
+      );
+      // Private buckets are not allowlisted and must stay unchanged.
+      expect(body.cases[0].imageUrls).toContain(privateBucketUrl);
+    });
+
+    it('rewrites allowlisted covers in prompt library v2 responses', async () => {
+      rpcMock.mockResolvedValue({
+        data: {
+          items: [
+            createPromptCaseRow({
+              image_url: supabaseCover,
+              image_urls: [supabaseCover]
+            })
+          ],
+          total: 1,
+          pageInfo: { nextCursor: null, hasMore: false },
+          facets: { models: [], labels: [], sorts: [] },
+          queryEcho: { locale: 'en-US', sort: 'latest', limit: 12 },
+          version: 'prompt-library-v2',
+          source: 'database'
+        },
+        error: null
+      });
+      const { default: handler } =
+        await import('../../api/content/prompt-cases');
+
+      const response = await handler(
+        new Request(
+          'https://webtomind.test/api/content/prompt-cases?library=1&limit=12&locale=en-US&requireImage=1'
+        )
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0].imageUrl).toBe(sameOriginCover);
+      expect(JSON.stringify(body)).not.toContain(
+        '/storage/v1/object/public/generated-images/'
+      );
+    });
+
+    it('does not rewrite signed Supabase URLs in list responses', async () => {
+      rpcMock.mockResolvedValue({
+        data: {
+          cases: [
+            createPromptCaseRow({
+              image_url: signedUrl,
+              image_urls: [signedUrl]
+            })
+          ],
+          total: 1,
+          navigationTotal: 1,
+          modelCounts: {},
+          categoryCounts: {}
+        },
+        error: null
+      });
+      const { default: handler } =
+        await import('../../api/content/prompt-cases');
+
+      const response = await handler(
+        new Request(
+          'https://webtomind.test/api/content/prompt-cases?locale=en-US'
+        )
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.cases[0].imageUrl).toBe(signedUrl);
+      expect(JSON.stringify(body)).not.toContain('/api/media/public');
+    });
+  });
 });

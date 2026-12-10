@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { renderSeoPageHtmlWithStatus } from '../../api/seo-page-render';
+import {
+  injectPromptLibraryBootstrap,
+  renderSeoPageHtmlWithStatus
+} from '../../api/seo-page-render';
 
 const baseHtml = `<html lang="en"><head>
   <title>old</title>
@@ -82,5 +85,58 @@ describe('Chinese video prompt SEO hub', () => {
       'hreflang="x-default" href="https://webtomind.com/gpt-image-2-prompts"'
     );
     expect(rendered.html).not.toContain('hreflang="zh-CN"');
+  });
+
+  it('rewrites stale bootstrap snapshots to same-origin migrated media at render time', () => {
+    const supabaseBase =
+      'https://slixamjkvpoijrnbwzxi.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/2026/06/25/seedance';
+    const privateBucketUrl =
+      'https://slixamjkvpoijrnbwzxi.supabase.co/storage/v1/object/public/user-generated-images/user-1/a.webp';
+    const signedUrl =
+      'https://slixamjkvpoijrnbwzxi.supabase.co/storage/v1/object/sign/generated-images/prompt-case-covers/signed.webp?token=abc';
+    const staleBootstrap = {
+      items: [
+        ...videoItems(8).map((item, index) => ({
+          ...item,
+          imageUrl: `${supabaseBase}-${index}.webp`,
+          imageUrls: [`${supabaseBase}-${index}.webp`],
+          posterUrl: `${supabaseBase}-${index}.webp`,
+          videoUrl: `${supabaseBase}-${index}.mp4`,
+          videoUrls: [`${supabaseBase}-${index}.mp4`]
+        })),
+        {
+          id: 'private-and-signed',
+          slug: 'private-and-signed',
+          title: 'private',
+          mediaType: 'image',
+          imageUrl: privateBucketUrl,
+          imageUrls: [privateBucketUrl, signedUrl]
+        }
+      ],
+      queryEcho: { locale: 'zh-CN', label: 'video-motion', mediaType: 'video' }
+    };
+
+    const rendered = renderSeoPageHtmlWithStatus(
+      baseHtml,
+      '/zh-CN/video-prompts',
+      { promptLibraryBootstrap: staleBootstrap }
+    );
+    const browserShell = injectPromptLibraryBootstrap(baseHtml, {
+      promptLibraryBootstrap: staleBootstrap
+    });
+
+    for (const html of [rendered.html, browserShell]) {
+      expect(html).toContain('id="webtomind-prompt-library-bootstrap"');
+      expect(html).not.toContain(
+        'supabase.co/storage/v1/object/public/generated-images/'
+      );
+      expect(html).toContain(
+        '/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2F2026%2F06%2F25%2Fseedance-0.webp'
+      );
+      expect(html).toContain(privateBucketUrl);
+      expect(html).toContain(signedUrl.replace(/&/g, '&amp;'));
+    }
+    // Input snapshot object is not mutated.
+    expect(staleBootstrap.items[0].imageUrl).toBe(`${supabaseBase}-0.webp`);
   });
 });

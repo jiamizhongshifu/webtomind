@@ -7,7 +7,15 @@ import { imagePromptAssetCatalog as imagePromptAssets } from '@/web/data/image-p
 import { PromptCasePreviewDialog } from '../PromptCasePreviewDialog';
 
 vi.mock('@/web/components/image-create/PhotoSwipeViewer', () => ({
-  PhotoSwipeViewer: () => null
+  PhotoSwipeViewer: ({ items }: { items: Array<{ src: string }> }) => (
+    <div data-testid="photoswipe-viewer">
+      {items.map((item) => (
+        <span key={item.src} data-testid="photoswipe-item">
+          {item.src}
+        </span>
+      ))}
+    </div>
+  )
 }));
 
 const previewCase: PromptCase = {
@@ -252,5 +260,25 @@ describe('PromptCasePreviewDialog', () => {
 
     fireEvent.click(createLink);
     expect(handleUsePreviewPrompt).toHaveBeenCalledWith(previewCase);
+  });
+
+  it('passes same-origin migrated sources to the PhotoSwipe lightbox for allowlisted Supabase images', () => {
+    const supabaseImage =
+      'https://slixamjkvpoijrnbwzxi.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/lightbox.webp';
+    const sameOriginImage =
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Flightbox.webp';
+    const privateBucketUrl =
+      'https://slixamjkvpoijrnbwzxi.supabase.co/storage/v1/object/public/user-generated-images/user-1/a.webp';
+
+    renderDialog({
+      previewLightboxOpen: true,
+      activePreviewImage: supabaseImage,
+      previewCaseImages: [supabaseImage, privateBucketUrl]
+    });
+
+    const sources = screen
+      .getAllByTestId('photoswipe-item')
+      .map((element) => element.textContent);
+    expect(sources).toEqual([sameOriginImage, privateBucketUrl]);
   });
 });
