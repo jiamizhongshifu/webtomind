@@ -1161,6 +1161,86 @@ describe('Cloudflare Worker SEO route matching', () => {
     await expect(response.text()).resolves.toContain('Reusable visual prompt');
   });
 
+  it('serves prompt OG cache from R2 before falling back to Supabase', async () => {
+    const png = new Uint8Array([137, 80, 78, 71]);
+    const head = vi.fn(async () => null);
+    const get = vi.fn(async (key: string) => {
+      if (
+        key ===
+        'supabase-migrated/generated-images/prompt-og/20260609-image-only-card/en-US/case-one.png'
+      ) {
+        return {
+          body: undefined,
+          size: png.byteLength,
+          httpMetadata: { contentType: 'image/png' },
+          arrayBuffer: async () => png.buffer
+        };
+      }
+      return null;
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(
+      new Request(
+        'https://webtomind.com/api/prompt-og?locale=en-US&slug=case-one&v=20260609-image-only-card'
+      ),
+      {
+        CANONICAL_HOST: 'webtomind.com',
+        SUPABASE_URL: 'https://supabase.invalid',
+        MEDIA_BUCKET: { head, get }
+      } as never,
+      { waitUntil: () => undefined } as never
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('image/png');
+    expect(response.headers.get('x-prompt-og-cache')).toBe('WORKER-HIT');
+    expect(response.headers.get('x-prompt-og-cache-source')).toBe('r2-migrated');
+    expect(response.headers.get('x-prompt-og-cache-url')).toContain(
+      'supabase-migrated/generated-images/prompt-og/'
+    );
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(png);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(get.mock.calls.map(([key]) => key)).toEqual([
+      'prompt-og/20260609-image-only-card/en-US/case-one.png',
+      'supabase-migrated/generated-images/prompt-og/20260609-image-only-card/en-US/case-one.png'
+    ]);
+  });
+
+  it('keeps native R2 prompt OG objects ahead of the migrated prefix', async () => {
+    const png = new Uint8Array([1, 2, 3, 4]);
+    const get = vi.fn(async (key: string) => {
+      if (key === 'prompt-og/20260609-image-only-card/en-US/case-native.png') {
+        return {
+          body: undefined,
+          size: png.byteLength,
+          httpMetadata: { contentType: 'image/png' },
+          arrayBuffer: async () => png.buffer
+        };
+      }
+      throw new Error(`unexpected key ${key}`);
+    });
+
+    const response = await worker.fetch(
+      new Request(
+        'https://webtomind.com/api/prompt-og?locale=en-US&slug=case-native&v=20260609-image-only-card'
+      ),
+      {
+        CANONICAL_HOST: 'webtomind.com',
+        SUPABASE_URL: 'https://supabase.invalid',
+        MEDIA_BUCKET: { head: vi.fn(), get }
+      } as never,
+      { waitUntil: () => undefined } as never
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-prompt-og-cache-source')).toBe('r2-native');
+    expect(get).toHaveBeenCalledExactlyOnceWith(
+      'prompt-og/20260609-image-only-card/en-US/case-native.png'
+    );
+  });
+
   it('runs video generation auth rejection on the Worker without legacy origin', async () => {
     expect(getSeoRouteLabelForTest('/api/video/generate')).toBe(
       'queue-worker:/api/video/generate'

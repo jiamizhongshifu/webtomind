@@ -201,3 +201,73 @@ describe('remaining upload bypasses', () => {
     expect(supabase.storage.from).not.toHaveBeenCalled();
   });
 });
+
+describe('migrated public media dual-read', () => {
+  it('serves allowlisted migrated keys from R2 and rejects private migrated buckets', async () => {
+    configureR2();
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.invalid');
+    const contents = new Uint8Array([21, 22, 23]);
+    const head = vi.fn(async (key: string) =>
+      key.startsWith('supabase-migrated/generated-images/')
+        ? { size: contents.length, httpMetadata: { contentType: 'image/webp' } }
+        : null
+    );
+    const get = vi.fn(async () => ({
+      body: undefined,
+      arrayBuffer: async () => contents.buffer
+    }));
+    vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', { head, get, put: vi.fn() });
+
+    const ok = await readPublicMedia(
+      new Request(
+        'https://webtomind.test/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fa.webp'
+      )
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('X-Public-Media-Source')).toBe('r2-migrated');
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(contents);
+
+    const denied = await readPublicMedia(
+      new Request(
+        'https://webtomind.test/api/media/public?key=supabase-migrated%2Fuser-generated-images%2Fuser-1%2Fa.webp'
+      )
+    );
+    expect(denied.status).toBe(404);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to Supabase public object when the migrated R2 key is missing', async () => {
+    configureR2();
+    vi.stubEnv('SUPABASE_URL', 'https://supabase.invalid');
+    const head = vi.fn(async () => null);
+    vi.stubGlobal('__WEBTOMIND_MEDIA_BUCKET', {
+      head,
+      get: vi.fn(),
+      put: vi.fn()
+    });
+    const upstreamBytes = new Uint8Array([9, 8, 7]);
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(upstreamBytes, {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' }
+        })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await readPublicMedia(
+      new Request(
+        'https://webtomind.test/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fmissing.webp'
+      )
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('X-Public-Media-Source')).toBe(
+      'supabase-fallback'
+    );
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(upstreamBytes);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://supabase.invalid/storage/v1/object/public/generated-images/prompt-case-covers/missing.webp',
+      expect.objectContaining({ method: 'GET' })
+    );
+  });
+});

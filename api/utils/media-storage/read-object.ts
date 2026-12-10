@@ -5,7 +5,7 @@ import type {
   MediaStorageProvider
 } from './types.js';
 
-const MIGRATED_PREFIX = 'supabase-migrated/';
+export const MIGRATED_MEDIA_PREFIX = 'supabase-migrated/';
 
 export type MediaStorageAdapters = Record<
   MediaStorageProvider,
@@ -41,9 +41,9 @@ export function parseSupabaseObjectUrl(
 export function parseMigratedMediaLocator(
   locator: MediaObjectLocator
 ): MediaObjectLocator | null {
-  if (locator.provider !== 'r2' || !locator.key.startsWith(MIGRATED_PREFIX))
+  if (locator.provider !== 'r2' || !locator.key.startsWith(MIGRATED_MEDIA_PREFIX))
     return null;
-  const path = locator.key.slice(MIGRATED_PREFIX.length);
+  const path = locator.key.slice(MIGRATED_MEDIA_PREFIX.length);
   const separator = path.indexOf('/');
   if (separator <= 0 || separator === path.length - 1) return null;
   return {
@@ -63,7 +63,7 @@ function readCandidates(
       : legacyLocator || parseMigratedMediaLocator(locator);
   const candidates = locator.provider === 'r2' ? [locator] : [];
   if (legacy?.provider === 'supabase') {
-    const migratedKey = `${MIGRATED_PREFIX}${legacy.bucket}/${legacy.key}`;
+    const migratedKey = `${MIGRATED_MEDIA_PREFIX}${legacy.bucket}/${legacy.key}`;
     if (locator.provider !== 'r2' || locator.key !== migratedKey) {
       candidates.push({
         provider: 'r2',

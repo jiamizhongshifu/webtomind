@@ -150,10 +150,11 @@ describe('prompt page SEO injection', () => {
       'slug'
     );
     const optimized =
-      'https://example.supabase.co/storage/v1/render/image/public/generated-images/case.png?width=960&amp;quality=78&amp;resize=contain&amp;format=webp';
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fcase.png';
 
     expect(html).toContain(`rel="preload" as="image" href="${optimized}"`);
     expect(html).toContain(`<img src="${optimized}"`);
+    expect(html).toContain(`content="${optimized}"`);
     expect(html).not.toContain(
       '<img src="https://example.supabase.co/storage/v1/object/public/generated-images/case.png"'
     );

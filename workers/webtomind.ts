@@ -195,7 +195,9 @@ type R2ObjectBody = {
 };
 
 type R2BucketBinding = {
-  head(key: string): Promise<unknown>;
+  head(
+    key: string
+  ): Promise<Pick<R2ObjectBody, 'size' | 'httpMetadata'> | null>;
   get(
     key: string,
     options?: { range?: { offset: number; length?: number } }
@@ -1846,10 +1848,7 @@ function servePromptOgWorkerSvg(request: Request): Response {
   );
 }
 
-function buildPromptOgCachePublicUrl(url: URL, env: Env): string | null {
-  const supabaseUrl = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
-  if (!supabaseUrl) return null;
-
+function buildPromptOgCacheKey(url: URL): string | null {
   const identifier =
     getPromptOgQueryParam(url.searchParams, 'slug') ||
     getPromptOgQueryParam(url.searchParams, 'id');
@@ -1861,14 +1860,82 @@ function buildPromptOgCachePublicUrl(url: URL, env: Env): string | null {
       : 'zh-CN';
   const version =
     getPromptOgQueryParam(url.searchParams, 'v') || PROMPT_OG_IMAGE_VERSION;
-  const key = [
+  return [
     PROMPT_OG_CACHE_PREFIX,
     encodeURIComponent(version),
     locale,
     `${encodeURIComponent(identifier)}.png`
   ].join('/');
+}
 
+function buildPromptOgCachePublicUrl(url: URL, env: Env): string | null {
+  const supabaseUrl = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  const key = buildPromptOgCacheKey(url);
+  if (!supabaseUrl || !key) return null;
   return `${supabaseUrl}/storage/v1/object/public/${PROMPT_OG_CACHE_BUCKET}/${key}`;
+}
+
+function buildPromptOgCacheHeaders(extra: Record<string, string> = {}): Headers {
+  const headers = new Headers({
+    'Content-Type': 'image/png',
+    'Cache-Control': PROMPT_OG_RESPONSE_CACHE_CONTROL,
+    'X-Prompt-Og-Version': PROMPT_OG_IMAGE_VERSION,
+    'X-Prompt-Og-Cache': 'WORKER-HIT',
+    ...extra
+  });
+  return headers;
+}
+
+async function tryServePromptOgCacheFromR2(
+  request: Request,
+  env: Env,
+  key: string
+): Promise<Response | null> {
+  if (!env.MEDIA_BUCKET) return null;
+
+  const candidates = [
+    key,
+    `supabase-migrated/${PROMPT_OG_CACHE_BUCKET}/${key}`
+  ];
+
+  for (const candidate of candidates) {
+    if (request.method === 'HEAD') {
+      const head = await env.MEDIA_BUCKET.head(candidate);
+      if (!head) continue;
+      const headers = buildPromptOgCacheHeaders({
+        'X-Prompt-Og-Cache-Url': `r2://${candidate}`,
+        'X-Prompt-Og-Cache-Source':
+          candidate === key ? 'r2-native' : 'r2-migrated'
+      });
+      if (typeof head.size === 'number') {
+        headers.set('Content-Length', String(head.size));
+      }
+      if (head.httpMetadata?.contentType) {
+        headers.set('Content-Type', head.httpMetadata.contentType);
+      }
+      return new Response(null, { status: 200, headers });
+    }
+
+    const object = await env.MEDIA_BUCKET.get(candidate);
+    if (!object) continue;
+    const headers = buildPromptOgCacheHeaders({
+      'X-Prompt-Og-Cache-Url': `r2://${candidate}`,
+      'X-Prompt-Og-Cache-Source':
+        candidate === key ? 'r2-native' : 'r2-migrated'
+    });
+    if (object.httpMetadata?.contentType) {
+      headers.set('Content-Type', object.httpMetadata.contentType);
+    }
+    if (typeof object.size === 'number') {
+      headers.set('Content-Length', String(object.size));
+    }
+    return new Response(object.body || (await object.arrayBuffer()), {
+      status: 200,
+      headers
+    });
+  }
+
+  return null;
 }
 
 async function tryServePromptOgCache(
@@ -1878,6 +1945,12 @@ async function tryServePromptOgCache(
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
 
   const sourceUrl = new URL(request.url);
+  const key = buildPromptOgCacheKey(sourceUrl);
+  if (!key) return null;
+
+  const fromR2 = await tryServePromptOgCacheFromR2(request, env, key);
+  if (fromR2) return fromR2;
+
   const cacheUrl = buildPromptOgCachePublicUrl(sourceUrl, env);
   if (!cacheUrl) return null;
 
@@ -1891,15 +1964,14 @@ async function tryServePromptOgCache(
 
   if (!upstream.ok) return null;
 
-  const headers = new Headers();
+  const headers = buildPromptOgCacheHeaders({
+    'X-Prompt-Og-Cache-Url': cacheUrl,
+    'X-Prompt-Og-Cache-Source': 'supabase-public'
+  });
   headers.set(
     'Content-Type',
     upstream.headers.get('content-type') || 'image/png'
   );
-  headers.set('Cache-Control', PROMPT_OG_RESPONSE_CACHE_CONTROL);
-  headers.set('X-Prompt-Og-Version', PROMPT_OG_IMAGE_VERSION);
-  headers.set('X-Prompt-Og-Cache', 'WORKER-HIT');
-  headers.set('X-Prompt-Og-Cache-Url', cacheUrl);
 
   const contentLength = upstream.headers.get('content-length');
   if (contentLength) headers.set('Content-Length', contentLength);

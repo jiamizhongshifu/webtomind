@@ -1634,9 +1634,11 @@ describe('PromptSeoLandingPage', () => {
     expect(images).toHaveLength(2);
     expect(images[0].getAttribute('loading')).toBe('eager');
     expect(images[0].getAttribute('fetchpriority')).toBe('high');
-    expect(images[0].getAttribute('src')).toContain('width=520');
-    expect(images[0].getAttribute('src')).toContain('quality=72');
-    expect(images[0].getAttribute('srcset')).toContain('width=320');
+    expect(images[0].getAttribute('src')).toContain('/api/media/public?key=');
+    expect(images[0].getAttribute('src')).toContain(
+      'supabase-migrated%2Fgenerated-images%2Fcase-1.webp'
+    );
+    expect(images[0].getAttribute('srcset')).toContain('/api/media/public?key=');
     expect(images[0].getAttribute('sizes')).toContain('max-width: 520px');
 
     expect(images[1].getAttribute('loading')).toBe('eager');

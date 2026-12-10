@@ -6,6 +6,7 @@ import {
   getPromptCaseImageReferrerPolicy,
   getPromptCaseResponsiveImageSet
 } from '../src/shared/prompt-case-image.js';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from '../src/shared/migrated-public-media.js';
 import { getPromptSeoPublicCaseBySlug } from '../src/shared/prompt-seo-match.js';
 import {
   evaluatePromptCaseSeoQuality,
@@ -73,7 +74,15 @@ function normalizeImageUrls(item: Record<string, unknown>): string[] {
     ? item.image_urls.filter((url): url is string => typeof url === 'string')
     : [];
   const imageUrl = typeof item.image_url === 'string' ? item.image_url : '';
-  return Array.from(new Set([...imageUrls, imageUrl].filter(Boolean)));
+  return Array.from(
+    new Set(
+      [...imageUrls, imageUrl]
+        .filter(Boolean)
+        .map(
+          (url) => rewriteAllowlistedSupabasePublicMediaUrl(url) || url.trim()
+        )
+    )
+  );
 }
 
 function normalizeVideoUrls(item: Record<string, unknown>): string[] {
@@ -87,10 +96,13 @@ function normalizeVideoUrls(item: Record<string, unknown>): string[] {
 }
 
 function getPromptCaseSocialImageUrl(caseItem: PromptCaseSeo | null): string {
-  return (
-    caseItem?.imageUrls.find((url) => /^https?:\/\//i.test(url)) ||
-    FALLBACK_IMAGE
-  );
+  const candidate = caseItem?.imageUrls.find((url) => url.trim()) || '';
+  if (!candidate) return FALLBACK_IMAGE;
+  try {
+    return new URL(candidate, SITE_URL).toString();
+  } catch {
+    return FALLBACK_IMAGE;
+  }
 }
 
 function normalizeStringField(
@@ -847,6 +859,18 @@ function renderPromptImagePreload(caseItem: PromptCaseSeo | null): string {
   )}" imagesrcset="${escapeHtml(srcSet)}" imagesizes="${PROMPT_DETAIL_IMAGE_SIZES}" fetchpriority="high" data-webtomind-prompt-image-preload="1" />`;
 }
 
+
+function rewritePromptCaseImageUrls(caseItem: PromptCaseSeo): PromptCaseSeo {
+  const imageUrls = caseItem.imageUrls.map(
+    (url) => rewriteAllowlistedSupabasePublicMediaUrl(url) || url
+  );
+  return {
+    ...caseItem,
+    imageUrls,
+    posterUrl: imageUrls[0] || caseItem.posterUrl
+  };
+}
+
 export function injectPromptSeo(
   html: string,
   caseItem: PromptCaseSeo | null,
@@ -857,6 +881,10 @@ export function injectPromptSeo(
   relatedCases: PromptCaseSeo[] = []
 ): string {
   const locale = requestedLocale;
+  const seoCase = caseItem ? rewritePromptCaseImageUrls(caseItem) : null;
+  const seoRelatedCases = relatedCases.map(rewritePromptCaseImageUrls);
+  caseItem = seoCase;
+  relatedCases = seoRelatedCases;
   const pageTitle = caseItem
     ? [...caseItem.title].length >= 50
       ? caseItem.title

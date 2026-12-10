@@ -1,9 +1,58 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createMediaStorageAdapter } from './index.js';
 import type { MediaObjectRecord, PutMediaObjectInput } from './types.js';
+import {
+  PUBLIC_MEDIA_ROUTE,
+  MIGRATED_MEDIA_PREFIX,
+  MIGRATED_PUBLIC_MEDIA_BUCKETS,
+  buildMigratedPublicMediaKey,
+  buildMigratedPublicMediaRoute,
+  isAllowlistedMigratedPublicMediaKey,
+  parseMigratedPublicMediaKey,
+  rewriteAllowlistedSupabasePublicMediaUrl
+} from '../../../src/shared/migrated-public-media.js';
 
-export const PUBLIC_MEDIA_ROUTE = '/api/media/public';
 export const PUBLIC_MEDIA_PREFIX = 'public-media/';
+export {
+  PUBLIC_MEDIA_ROUTE,
+  MIGRATED_MEDIA_PREFIX,
+  MIGRATED_PUBLIC_MEDIA_BUCKETS,
+  buildMigratedPublicMediaKey,
+  buildMigratedPublicMediaRoute,
+  isAllowlistedMigratedPublicMediaKey,
+  parseMigratedPublicMediaKey,
+  rewriteAllowlistedSupabasePublicMediaUrl
+};
+
+function isSafeKeyPart(key: string): boolean {
+  return !key
+    .split('/')
+    .some(
+      (part) => !part || part === '.' || part === '..' || part.includes('\\')
+    );
+}
+
+/** Keys allowed on the unauthenticated public media route. */
+export function isAllowedPublicMediaKey(key: string): boolean {
+  if (!key || !isSafeKeyPart(key)) return false;
+  if (key.startsWith(PUBLIC_MEDIA_PREFIX)) return true;
+  return isAllowlistedMigratedPublicMediaKey(key);
+}
+
+export function buildSupabasePublicObjectUrl(
+  bucket: string,
+  path: string,
+  supabaseUrl = typeof process !== 'undefined' ? process.env.SUPABASE_URL || '' : ''
+): string | null {
+  const base = supabaseUrl.trim().replace(/\/+$/, '');
+  if (!base || !bucket || !path || !isSafeKeyPart(path)) return null;
+  const encodedPath = path
+    .replace(/^\/+/, '')
+    .split('/')
+    .map((part) => encodeURIComponent(part))
+    .join('/');
+  return `${base}/storage/v1/object/public/${encodeURIComponent(bucket)}/${encodedPath}`;
+}
 
 export async function putPublicMedia(
   supabase: SupabaseClient,

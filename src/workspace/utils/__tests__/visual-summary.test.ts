@@ -72,18 +72,18 @@ describe('visual summary display meta', () => {
     const meta = getVisualSummaryDisplayMeta(summary);
 
     expect(meta.thumbnailUrl).toBe(
-      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/thumb%20image.webp'
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fthumb%20image.webp'
     );
     expect(meta.displayUrl).toBe(
-      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/preview%20image.webp'
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fpreview%20image.webp'
     );
     expect(meta.refreshUrl).toBe(
-      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/original%20image.webp'
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Foriginal%20image.webp'
     );
     expect(getVisualSummaryMediaCandidates(meta)).toEqual([
-      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/preview%20image.webp',
-      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/original%20image.webp',
-      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/thumb%20image.webp'
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fpreview%20image.webp',
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Foriginal%20image.webp',
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fthumb%20image.webp'
     ]);
   });
 

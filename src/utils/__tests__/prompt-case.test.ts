@@ -85,14 +85,14 @@ describe('prompt case normalization', () => {
     expect(isValidPromptCaseSlug('portrait--cover')).toBe(false);
   });
 
-  it('builds optimized Supabase Storage render URLs for case covers', () => {
+  it('rewrites allowlisted Supabase public covers onto the migrated public media route', () => {
     const optimized = getOptimizedPromptCaseImageUrl(
       'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/a.png',
       { width: 520, quality: 70 }
     );
 
     expect(optimized).toBe(
-      'https://example.supabase.co/storage/v1/render/image/public/generated-images/prompt-case-covers/a.png?width=520&quality=70&resize=contain&format=webp'
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fa.png'
     );
   });
 

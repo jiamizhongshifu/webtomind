@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createMediaStorageAdapters, parseSupabaseObjectUrl, signMediaObject } from './media-storage/index.js';
 import { refreshR2SignedStorageUrl } from './media-storage/r2-s3-storage';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from './media-storage/public-media.js';
 
 const SUPABASE_SIGNED_OBJECT_MARKER = '/storage/v1/object/sign/';
 const DEFAULT_SIGNED_IMAGE_EXPIRES_IN = 60 * 60 * 24 * 7;
@@ -78,7 +79,12 @@ export async function refreshSupabaseSignedStorageUrl(
 ): Promise<string> {
   const trimmed = value.trim();
   const signedObject = parseSupabaseSignedStorageUrl(trimmed);
-  if (!signedObject) return refreshR2SignedStorageUrl(trimmed, expiresIn);
+  if (!signedObject) {
+    return (
+      rewriteAllowlistedSupabasePublicMediaUrl(trimmed) ||
+      refreshR2SignedStorageUrl(trimmed, expiresIn)
+    );
+  }
   const migratedUrl = await signMigratedStorageUrl(supabase, trimmed, expiresIn);
   if (migratedUrl) return migratedUrl;
   if (!isSupabaseSignedStorageUrlExpired(trimmed)) return trimmed;
@@ -112,6 +118,7 @@ export async function refreshSupabaseSignedStorageUrls(
       if (!refreshed.has(trimmed)) {
         refreshed.set(trimmed, (async () =>
           (await signMigratedStorageUrl(supabase, trimmed, expiresIn)) ||
+          rewriteAllowlistedSupabasePublicMediaUrl(trimmed) ||
           refreshR2SignedStorageUrl(trimmed, expiresIn)
         )());
       }
