@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   evaluateImageGenerationHealth,
   getImageGenerationHealthPolicy,
+  isQuietInsufficientSample,
   selectReleaseHealthReport
 } from './lib/image-generation-health-policy.mjs';
 
@@ -266,5 +267,51 @@ test('falls back to the raw failure rate when no breakdown exists', () => {
   assert.equal(
     result.blockers[0].class,
     'image_failure_rate_above_release_ceiling'
+  );
+});
+
+test('treats a zero-task quiet window as a warning, not a blocker', () => {
+  const result = evaluateImageGenerationHealth({
+    ok: false,
+    status: 'insufficient_sample',
+    sampleSize: 0
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.blockers, []);
+  assert.equal(result.warnings[0].class, 'image_health_quiet_window');
+});
+
+test('still blocks a small nonzero insufficient sample', () => {
+  const result = evaluateImageGenerationHealth({
+    ok: false,
+    status: 'insufficient_sample',
+    sampleSize: 4
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.blockers[0].class, 'image_health_unavailable');
+});
+
+test('still blocks when the observation read failed', () => {
+  const result = evaluateImageGenerationHealth({
+    ok: false,
+    status: 'unavailable',
+    sampleSize: 0
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.blockers[0].class, 'image_health_unavailable');
+});
+
+test('identifies only a zero-sample insufficient window as quiet', () => {
+  assert.equal(
+    isQuietInsufficientSample({ status: 'insufficient_sample', sampleSize: 0 }),
+    true
+  );
+  assert.equal(
+    isQuietInsufficientSample({ status: 'insufficient_sample', sampleSize: 3 }),
+    false
+  );
+  assert.equal(
+    isQuietInsufficientSample({ status: 'unavailable', sampleSize: 0 }),
+    false
   );
 });

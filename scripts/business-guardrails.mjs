@@ -7,6 +7,7 @@ import { loadObservedImageGenerationMetrics } from './lib/image-generation-obser
 import {
   evaluateImageGenerationHealth,
   getImageGenerationHealthPolicy,
+  isQuietInsufficientSample,
   selectReleaseHealthReport
 } from './lib/image-generation-health-policy.mjs';
 
@@ -241,10 +242,18 @@ if (releaseHealthSelection.fallback) {
 }
 
 if (!observedGeneration.ok) {
-  blockers.push({
-    class: 'generation_observed_metrics_unknown',
-    detail: `Recent server task facts are ${observedGeneration.status}; gross-margin safety cannot be confirmed from fallback assumptions.`
-  });
+  if (isQuietInsufficientSample(observedGeneration)) {
+    warnings.push({
+      class: 'generation_observed_metrics_quiet_window',
+      detail:
+        'No completed server image-generation tasks in the observation window. Gross-margin safety uses the configured fallback assumptions and does not block this release.'
+    });
+  } else {
+    blockers.push({
+      class: 'generation_observed_metrics_unknown',
+      detail: `Recent server task facts are ${observedGeneration.status}; gross-margin safety cannot be confirmed from fallback assumptions.`
+    });
+  }
 }
 
 if (observedGeneration.providerBilledLossUsd === null) {
