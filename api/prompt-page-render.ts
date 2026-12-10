@@ -91,7 +91,12 @@ function normalizeVideoUrls(item: Record<string, unknown>): string[] {
     : [];
   const videoUrl = typeof item.video_url === 'string' ? item.video_url : '';
   return Array.from(
-    new Set([...videoUrls, videoUrl].map((url) => url.trim()).filter(Boolean))
+    new Set(
+      [...videoUrls, videoUrl]
+        .map((url) => url.trim())
+        .filter(Boolean)
+        .map((url) => rewriteAllowlistedSupabasePublicMediaUrl(url) || url)
+    )
   );
 }
 
@@ -859,14 +864,17 @@ function renderPromptImagePreload(caseItem: PromptCaseSeo | null): string {
   )}" imagesrcset="${escapeHtml(srcSet)}" imagesizes="${PROMPT_DETAIL_IMAGE_SIZES}" fetchpriority="high" data-webtomind-prompt-image-preload="1" />`;
 }
 
-
 function rewritePromptCaseImageUrls(caseItem: PromptCaseSeo): PromptCaseSeo {
   const imageUrls = caseItem.imageUrls.map(
+    (url) => rewriteAllowlistedSupabasePublicMediaUrl(url) || url
+  );
+  const videoUrls = caseItem.videoUrls.map(
     (url) => rewriteAllowlistedSupabasePublicMediaUrl(url) || url
   );
   return {
     ...caseItem,
     imageUrls,
+    videoUrls,
     posterUrl: imageUrls[0] || caseItem.posterUrl
   };
 }
