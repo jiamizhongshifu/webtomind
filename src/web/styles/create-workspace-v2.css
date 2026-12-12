@@ -4868,3 +4868,70 @@ body:has(.create-recharge-page)::-webkit-scrollbar-track {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Group 3: Moodboard & Discovery polish */
+.moodboard-detail-notice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.moodboard-detail-notice-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.moodboard-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.moodboard-guidelines-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.moodboard-analysis-requirement {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--product-text-secondary, #635e59);
+  font-variant-numeric: tabular-nums;
+}
+
+.dark .moodboard-analysis-requirement {
+  color: rgba(255, 247, 235, 0.72);
+}
+
+.moodboard-source-card {
+  position: relative;
+}
+
+.moodboard-source-card-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 14, 12, 0.45);
+  color: #ffffff;
+}
+
+.discovery-related-empty {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--product-text-secondary, #635e59);
+}
+
+.dark .discovery-related-empty {
+  color: rgba(255, 247, 235, 0.68);
+}

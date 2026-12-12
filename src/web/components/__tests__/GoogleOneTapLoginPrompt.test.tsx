@@ -51,6 +51,14 @@ describe('Google login suggestion', () => {
     trigger.remove();
   });
 
+  it('leaves the suggestion alone when Escape closed another panel', () => {
+    render(<GoogleOneTapLoginPrompt {...props} preferInlineCard />);
+    const escape = new KeyboardEvent('keydown', {key:'Escape',cancelable:true});
+    escape.preventDefault();
+    fireEvent(document, escape);
+    expect(sessionStorage.getItem('webtomind:google-login-fallback-dismissed')).toBeNull();
+  });
+
   it('keeps a dismissed suggestion closed across route changes and remounts', async () => {
     const view = render(
       <GoogleOneTapLoginPrompt {...props} preferInlineCard />

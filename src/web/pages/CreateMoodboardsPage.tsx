@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -586,6 +587,7 @@ export function CreateMoodboardsPage() {
             <Button
               variant="secondary"
               size="md"
+              underlay={<ControlGlass />}
               leadingIcon={<Plus />}
               onClick={() => navigate(`${prefix}/moodboards/new`)}
             >

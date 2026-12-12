@@ -1,3 +1,4 @@
+import { usePromptDraft } from '../components/create-workspace/usePromptDraft';
 import {
   readOwnedCreatorCache,
   writeOwnedCreatorCache,
@@ -1004,9 +1005,11 @@ export function ImageCreatePage() {
   const [, setPromptMode] = useState<'composed' | 'custom'>(
     () => initialPromptEditorDraft?.promptMode || 'custom'
   );
-  const [customPromptText, setCustomPromptText] = useState(
-    () => initialPromptEditorDraft?.customPromptText || ''
-  );
+  const {
+    prompt: customPromptText,
+    setPrompt: setCustomPromptText,
+    clearSubmitted
+  } = usePromptDraft(initialPromptEditorDraft?.customPromptText || '');
   const [starterCasePreviewPrompt, setStarterCasePreviewPrompt] = useState<
     string | null
   >(null);
@@ -1066,7 +1069,7 @@ export function ImageCreatePage() {
     }
     const sessionId = params.get('sessionId');
     if (sessionId) setActiveSessionId(sessionId);
-  }, [imageStudioV2Enabled, location.search]);
+  }, [setCustomPromptText, imageStudioV2Enabled, location.search]);
   const referenceUploadItemsRef = useRef<ReferenceUploadPreviewItem[]>([]);
   const removedReferenceUploadIdsRef = useRef(new Set<string>());
   const [selectedCharacterIds, setSelectedCharacterIds] = useState<string[]>(
@@ -1935,6 +1938,7 @@ export function ImageCreatePage() {
     }
     setActivePromptDraftOwnerId(promptDraftOwnerId);
   }, [
+    setCustomPromptText,
     activePromptDraftOwnerId,
     authLoading,
     location.search,
@@ -2190,7 +2194,7 @@ export function ImageCreatePage() {
           : '图片反推未完全成功，请检查临时素材后再导入'
       );
     },
-    [setStatusText]
+    [setCustomPromptText, setStatusText]
   );
 
   /**
@@ -2210,6 +2214,7 @@ export function ImageCreatePage() {
     handlePickUploadFile,
     updateUploadRow,
     removeUploadRow,
+    restoreUploadRow,
     addBlankUploadRow,
     handleSaveUploadDraft,
     handleCancelUploadDraft
@@ -2371,7 +2376,7 @@ export function ImageCreatePage() {
     setPromptMode('custom');
     setCustomPromptText(nextPrompt);
     setPromptEditorOpenSignal((value) => value + 1);
-  }, [customPromptText, promptLocale]);
+  }, [setCustomPromptText, customPromptText, promptLocale]);
 
   useEffect(() => {
     referenceUploadItemsRef.current = referenceUploadItems;
@@ -3265,7 +3270,7 @@ export function ImageCreatePage() {
       setConsistencyResult(null);
       if (!autoOptimizePrompt) {
         const promptToGenerate = recipeConditionedPrompt.trim();
-        await handleGenerate({
+        return handleGenerate({
           promptOverride: translatePromptReferenceMentions(
             promptToGenerate,
             promptReferenceMentions,
@@ -3274,16 +3279,14 @@ export function ImageCreatePage() {
           negativePromptOverride: '',
           creationContextOverride
         });
-        return;
       }
 
       const promptToOptimize = recipeConditionedPrompt.trim();
       if (!promptToOptimize) {
-        await handleGenerate({
+        return handleGenerate({
           negativePromptOverride: '',
           creationContextOverride
         });
-        return;
       }
 
       const diagnostics = analyzeImagePromptStructure({
@@ -3319,10 +3322,7 @@ export function ImageCreatePage() {
             (item) => item.id !== 'structure-ok'
           )
         });
-        setPromptMode('custom');
-        setCustomPromptText(optimized.optimizedPrompt);
-        setCustomNegativePromptText('');
-        await handleGenerate({
+        return handleGenerate({
           promptOverride: optimized.optimizedPrompt,
           negativePromptOverride: '',
           creationContextOverride
@@ -3334,6 +3334,7 @@ export function ImageCreatePage() {
             : (t('prompt.autoOptimize.error') as string);
         setError(`${t('prompt.autoOptimize.error')}: ${message}`);
         setStatusText('');
+        return false;
       } finally {
         setPromptOptimizingBeforeGenerate(false);
       }
@@ -3441,9 +3442,9 @@ export function ImageCreatePage() {
     try {
       const sessionId = await ensureCreationSession();
       submissionScrollRef.current = true;
-      await executeGenerateRequest({ ...creationContext, sessionId });
-      setCustomPromptText('');
-      setStarterCasePreviewPrompt(null);
+      if (await executeGenerateRequest({ ...creationContext, sessionId })) {
+        clearSubmitted();
+      }
     } catch (sessionError) {
       setGenerationError(
         sessionError instanceof Error
@@ -3463,6 +3464,7 @@ export function ImageCreatePage() {
     estimatedImageCount,
     ensureCreationSession,
     executeGenerateRequest,
+    clearSubmitted,
     hasApiAuth,
     insufficientCredits,
     journeyEnabled,
@@ -3608,7 +3610,7 @@ export function ImageCreatePage() {
 
       setCustomPromptText(value);
     },
-    [conditioningMode]
+    [setCustomPromptText, conditioningMode]
   );
 
   const handleSkillModeChange = useCallback((modeId: string) => {
@@ -3953,6 +3955,7 @@ export function ImageCreatePage() {
     showToast(message);
     return true;
   }, [
+    setCustomPromptText,
     activateRecipeConditioning,
     activeSlot,
     language,
@@ -4216,6 +4219,7 @@ export function ImageCreatePage() {
     setStatusText(message);
     showToast(message);
   }, [
+    setCustomPromptText,
     composerAssets,
     customPromptText,
     effectiveCompiled.prompt,
@@ -4234,7 +4238,7 @@ export function ImageCreatePage() {
     setAppliedSelectionSignature(selectionSignature);
     setIsPromptExpanded(true);
     setPromptEditorOpenSignal((value) => value + 1);
-  }, [effectiveCompiled.prompt, selectionSignature]);
+  }, [setCustomPromptText, effectiveCompiled.prompt, selectionSignature]);
 
   const handleCommitStarterCase = useCallback(
     (recipe: ImageStudioStarterCase) => {
@@ -4254,7 +4258,7 @@ export function ImageCreatePage() {
       setActiveSlot('character');
       setStatusText(`已应用案例：${recipe.title}`);
     },
-    [conditioningMode, setManualSelection, setStatusText]
+    [setCustomPromptText, conditioningMode, setManualSelection, setStatusText]
   );
 
   const applyPromptLibraryItem = (itemId: string) => {
@@ -4380,6 +4384,7 @@ export function ImageCreatePage() {
       }, 80);
     },
     [
+      setCustomPromptText,
       cancelQueuedGeneration,
       setActiveGenerationId,
       setResultImageUrl,
@@ -4608,7 +4613,7 @@ export function ImageCreatePage() {
           : '已应用角色场景套件'
       );
     },
-    [getRecipeReferenceIds, setStatusText]
+    [setCustomPromptText, getRecipeReferenceIds, setStatusText]
   );
 
   const handleRunRecipe = useCallback(
@@ -4835,7 +4840,7 @@ export function ImageCreatePage() {
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     },
-    [setStatusText]
+    [setCustomPromptText, setStatusText]
   );
 
   const reeditFromHistory = (item: VisualImageHistoryItem) => {
@@ -6128,7 +6133,10 @@ export function ImageCreatePage() {
                   uploadStage={uploadStage}
                   uploadError={!promptImportOpen ? uploadError : ''}
                   generationError={error || runtimeModelAvailabilityError}
-                  generationDisabled={runtimeGenerationDisabled}
+                  generationDisabled={
+                    runtimeGenerationDisabled ||
+                    Boolean(pendingSessionSubmission)
+                  }
                   onOpenReverseUpload={() => {
                     if (!hasApiAuth) {
                       requestLogin('reverse_upload_gate');
@@ -6259,8 +6267,9 @@ export function ImageCreatePage() {
                   onRequestMembership={(source) =>
                     openDeepPaywall('workflow', source)
                   }
-                  onGenerate={() => void handleGenerateRequest()}
+                  onGenerate={handleGenerateRequest}
                   generating={
+                    Boolean(pendingSessionSubmission) ||
                     promptOptimizingBeforeGenerate ||
                     activeProgressTaskCount > 0
                   }
@@ -6477,6 +6486,8 @@ export function ImageCreatePage() {
           canNavigate={
             previewNavigationItems.length > 1 && previewItemIndex >= 0
           }
+          currentIndex={previewItemIndex}
+          totalCount={previewNavigationItems.length}
           onPrevious={() => goPreviewHistoryItem(-1)}
           onNext={() => goPreviewHistoryItem(1)}
           recipeAssets={previewRecipeAssets}
@@ -6518,6 +6529,7 @@ export function ImageCreatePage() {
           getSlotLabel={getSlotLabel}
           onUpdateRow={updateUploadRow}
           onRemoveRow={removeUploadRow}
+          onRestoreRow={restoreUploadRow}
           onAddRow={addBlankUploadRow}
           onCancel={handleCancelUploadDraft}
           onSave={() => void handleSaveUploadDraft()}

@@ -238,4 +238,60 @@ describe('HistoryPreviewModal', () => {
     expect(onCopyPrompt).toHaveBeenCalledWith('A close portrait');
     expect(screen.queryByText('preview.negativeLabel')).not.toBeInTheDocument();
   });
+
+  it('shows a retryable error state when both thumbnail and preview fail to load', () => {
+    vi.useFakeTimers();
+    const { container } = renderModal();
+
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+
+    const thumb = container.querySelector<HTMLImageElement>(
+      '.creator-preview-image-thumb'
+    );
+    const main = container.querySelector<HTMLImageElement>(
+      '.creator-preview-image-main'
+    );
+    expect(thumb).toBeTruthy();
+    expect(main).toBeTruthy();
+
+    fireEvent.error(thumb!);
+    fireEvent.error(main!);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('图片加载失败');
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('displays position indicator and supports swipe navigation', () => {
+    const onNext = vi.fn();
+    const onPrevious = vi.fn();
+    const { container } = renderModal({
+      canNavigate: true,
+      currentIndex: 1,
+      totalCount: 5,
+      onNext,
+      onPrevious
+    });
+
+    expect(screen.getByText('2 / 5')).toBeInTheDocument();
+
+    const body = container.querySelector('.creator-preview-body')!;
+    fireEvent.touchStart(body, {
+      touches: [{ clientX: 240, clientY: 120 }]
+    });
+    fireEvent.touchEnd(body, {
+      changedTouches: [{ clientX: 120, clientY: 126 }]
+    });
+    expect(onNext).toHaveBeenCalledTimes(1);
+
+    fireEvent.touchStart(body, {
+      touches: [{ clientX: 100, clientY: 120 }]
+    });
+    fireEvent.touchEnd(body, {
+      changedTouches: [{ clientX: 220, clientY: 124 }]
+    });
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+  });
 });

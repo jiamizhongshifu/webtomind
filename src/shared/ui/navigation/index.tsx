@@ -79,6 +79,7 @@ export interface NavigationLinkProps
   extends AnchorHTMLAttributes<HTMLAnchorElement> {
   as?: ElementType;
   to?: string;
+  underlay?: ReactNode;
   isActive?: boolean;
   icon?: ReactNode;
   badge?: ReactNode;
@@ -91,6 +92,7 @@ export const NavigationLink = forwardRef<HTMLElement, NavigationLinkProps>(
       as,
       className,
       children,
+      underlay,
       isActive = false,
       icon,
       badge,
@@ -113,8 +115,10 @@ export const NavigationLink = forwardRef<HTMLElement, NavigationLinkProps>(
           className
         )}
         aria-current={currentValue}
+        data-glass-host={underlay ? '' : undefined}
         {...props}
       >
+        {underlay}
         {icon && (
           <span className="ui-navigation-link__icon" aria-hidden="true">
             {icon}

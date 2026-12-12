@@ -57,6 +57,7 @@ export type PromptLibraryMasonryItem = {
 type PromptLibraryCaseStatusState =
   | 'empty'
   | 'error'
+  | 'search-empty'
   | 'favorites-empty'
   | 'no-result'
   | null;
@@ -86,6 +87,7 @@ interface PromptLibraryMasonryProps {
   reservedItemCount?: number;
   totalCount: number;
   hasAnyCases: boolean;
+  onClearSearch?: () => void;
   onRetry?: () => void;
 }
 
@@ -409,12 +411,14 @@ function PromptLibraryCaseState({
   state,
   actionHref,
   showAction,
+  onClearSearch,
   onRetry
 }: {
   isZh: boolean;
   state: Exclude<PromptLibraryCaseStatusState, null>;
   actionHref: string;
   showAction: boolean;
+  onClearSearch?: () => void;
   onRetry?: () => void;
 }) {
   const copy = {
@@ -429,6 +433,12 @@ function PromptLibraryCaseState({
       body: isZh
         ? '这个页面的案例还在整理中，可以先浏览其他模型或创作场景。'
         : 'Cases for this page are still being curated. Try another model or use case.'
+    },
+    'search-empty': {
+      title: isZh ? '没有找到匹配的案例' : 'No matching cases',
+      body: isZh
+        ? '换个关键词，或清除搜索继续浏览。'
+        : 'Try another keyword or clear your search.'
     },
     'favorites-empty': {
       title: isZh ? '还没有收藏案例' : 'No saved cases yet',
@@ -451,6 +461,15 @@ function PromptLibraryCaseState({
         <h2>{copy.title}</h2>
         <p>{copy.body}</p>
       </div>
+      {state === 'search-empty' && (
+        <Button
+          className="prompt-browser-case-state-action"
+          variant="outline"
+          onClick={onClearSearch}
+        >
+          {isZh ? '清除关键词' : 'Clear keywords'}
+        </Button>
+      )}
       {showAction && (
         <Button
           asChild
@@ -504,6 +523,7 @@ export const PromptLibraryMasonry = forwardRef<
     reservedItemCount = visibleCount,
     totalCount,
     hasAnyCases,
+    onClearSearch,
     onRetry
   },
   ref
@@ -587,6 +607,7 @@ export const PromptLibraryMasonry = forwardRef<
             showAction={
               statusState === 'no-result' || statusState === 'favorites-empty'
             }
+            onClearSearch={onClearSearch}
             onRetry={onRetry}
           />
         ) : (

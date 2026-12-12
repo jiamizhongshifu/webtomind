@@ -17,7 +17,7 @@ describe('CreationGenerateButton', () => {
         name: '生成，预计消耗 3520 积分'
       })
     ).toBeEnabled();
-    expect(screen.queryByText('生成')).not.toBeInTheDocument();
+    expect(screen.getByText('生成')).toBeVisible();
     expect(screen.queryByText('预计 3,520 积分')).not.toBeInTheDocument();
   });
 
@@ -32,7 +32,7 @@ describe('CreationGenerateButton', () => {
       />
     );
 
-    expect(screen.queryByText('正在提交')).not.toBeInTheDocument();
+    expect(screen.getByText('正在提交')).toBeVisible();
     expect(screen.queryByText('预计 120 积分')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {
@@ -41,12 +41,11 @@ describe('CreationGenerateButton', () => {
     ).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('can reveal an action label for the first-value moment', () => {
+  it('labels the first creation action', () => {
     render(
       <CreationGenerateButton
         label="生成第一张"
         ariaLabel="生成第一张，预计消耗 60 积分"
-        showLabel
         onClick={vi.fn()}
       />
     );
@@ -64,7 +63,9 @@ describe('CreationGenerateButton', () => {
       <CreationGenerateButton
         label="生成"
         ariaLabel="生成，预计每张消耗 100 积分，本次共 400 积分"
-        creditEstimate={<span className="creation-credit-estimate is-embedded">400 积分</span>}
+        creditEstimate={
+          <span className="creation-credit-estimate is-embedded">400 积分</span>
+        }
         onClick={vi.fn()}
       />
     );

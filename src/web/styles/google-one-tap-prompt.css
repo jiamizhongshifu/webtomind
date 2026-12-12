@@ -275,3 +275,50 @@
     outline-color: currentColor;
   }
 }
+
+body:has(.global-command-palette[data-open='true']) .global-google-login-fallback {
+  visibility: hidden;
+}
+
+body:has(.create-studio-composer-dock) .global-google-login-fallback {
+  top: calc(12px + env(safe-area-inset-top));
+  right: 16px;
+  bottom: auto;
+  left: auto;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  padding: 4px 50px 4px 4px;
+  border-radius: 28px;
+  box-shadow: var(--product-dock-shadow);
+}
+
+body:has(.create-studio-composer-dock)
+  :is(.global-google-login-fallback-title, .global-google-login-fallback-subtitle) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+body:has(.create-studio-composer-dock) .global-google-login-fallback-button {
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 44px 16px;
+}
+
+body:has(.create-studio-composer-dock) .global-google-login-fallback-close {
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+}
+
+body:has(.create-studio-composer-dock) .global-google-login-error {
+  margin: 8px 0 10px 16px;
+}
+
+body:has(.image-studio-tool-popover, .video-studio-tool-popover)
+  .global-google-login-fallback {
+  visibility: hidden;
+}

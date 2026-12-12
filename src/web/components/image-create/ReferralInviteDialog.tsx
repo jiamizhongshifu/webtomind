@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Gift, Sparkles, UserPlus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Gift,
+  RefreshCw,
+  Sparkles,
+  UserPlus
+} from 'lucide-react';
 import { Button, Dialog } from '@/shared/ui';
 import {
   getReferralInviteInfo,
@@ -11,6 +18,7 @@ import {
   REFERRAL_TOTAL_INVITER_REWARD_CREDITS
 } from '@/shared/referral-rewards';
 import { setReferralShareCode } from '@/web/lib/referral-share';
+import { ControlGlass } from '../create-workspace/ControlGlass';
 import './ReferralInviteDialog.css';
 
 interface ReferralInviteDialogProps {
@@ -28,9 +36,20 @@ export function ReferralInviteDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [artFailed, setArtFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!open || info) return;
+    if (!open) {
+      setCopied(false);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+      return;
+    }
+    if (info) return;
     let cancelled = false;
     setLoading(true);
     setError('');
@@ -55,7 +74,15 @@ export function ReferralInviteDialog({
     return () => {
       cancelled = true;
     };
-  }, [info, isEnglish, open]);
+  }, [info, isEnglish, open, retryNonce]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const inviteUrl = useMemo(() => {
     if (!info) return '';
@@ -76,10 +103,17 @@ export function ReferralInviteDialog({
 
   const copyInviteUrl = async () => {
     if (!inviteUrl) return;
+    setError('');
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1800);
     } catch {
       setCopied(false);
       setError(
@@ -109,7 +143,13 @@ export function ReferralInviteDialog({
     >
       <div className="referral-invite-layout">
         <div className="referral-invite-art" aria-hidden="true">
-          <img src="/referral/creator-invite-collaboration-v1.webp" alt="" />
+          {!artFailed ? (
+            <img
+              src="/referral/creator-invite-collaboration-v1.webp"
+              alt=""
+              onError={() => setArtFailed(true)}
+            />
+          ) : null}
           <span>
             <Gift />
           </span>
@@ -138,7 +178,18 @@ export function ReferralInviteDialog({
               {isEnglish ? 'Your referral link' : '你的专属邀请链接'}
             </label>
             <div className="referral-invite-link-row">
-              <output>
+              <output
+                aria-busy={loading || undefined}
+                onClick={(event) => {
+                  if (!inviteUrl) return;
+                  const selection = window.getSelection();
+                  if (!selection) return;
+                  const range = document.createRange();
+                  range.selectNodeContents(event.currentTarget);
+                  selection.removeAllRanges();
+                  selection.addRange(range);
+                }}
+              >
                 {loading
                   ? isEnglish
                     ? 'Loading…'
@@ -148,6 +199,8 @@ export function ReferralInviteDialog({
               <Button
                 type="button"
                 variant="primary"
+                className="studio-action"
+                underlay={inviteUrl ? <ControlGlass /> : undefined}
                 disabled={!inviteUrl}
                 leadingIcon={copied ? <Check /> : <Copy />}
                 onClick={() => void copyInviteUrl()}
@@ -161,7 +214,22 @@ export function ReferralInviteDialog({
                     : '复制'}
               </Button>
             </div>
-            {error && <p role="alert">{error}</p>}
+            {error ? (
+              <div className="referral-invite-error-row">
+                <p role="alert">{error}</p>
+                {!info && !loading ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    leadingIcon={<RefreshCw />}
+                    onClick={() => setRetryNonce((value) => value + 1)}
+                  >
+                    {isEnglish ? 'Retry' : '重新加载'}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

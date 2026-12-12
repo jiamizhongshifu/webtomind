@@ -501,9 +501,12 @@
     "deleteConfirm": "Delete this image? This cannot be undone.",
     "deleteFailed": "Failed to delete image. Please try again.",
     "promptLabel": "Prompt",
+    "emptyPrompt": "No prompt",
     "negativeLabel": "Negative prompt",
     "openFullscreen": "Open image fullscreen",
     "downloadOriginal": "Download original",
+    "imageLoadFailed": "Failed to load image. Check your connection or try reloading.",
+    "retryLoad": "Reload",
     "meta": {
       "model": "Model",
       "time": "Created",
@@ -842,6 +845,7 @@
   "onboarding": {
     "close": "Close onboarding",
     "skip": "Skip onboarding",
+    "previous": "Back",
     "next": "Next",
     "start": "Start creating",
     "progress": "Onboarding progress",

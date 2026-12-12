@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useTranslation } from 'react-i18next';
 import {
+  AlertCircle,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -28,6 +29,7 @@ import {
   Wand2,
   Trash2,
   Loader2,
+  RefreshCw,
   RotateCcw,
   ZoomIn
 } from 'lucide-react';
@@ -42,6 +44,7 @@ import { sanitizeLegacyAutoNegativePrompt } from '@/shared/image-negative-prompt
 import { Button, imageFetchPriority } from '@/shared/ui';
 import { cn } from '@/lib/utils';
 import type { ResolvedVisualRecipeAsset } from './assetLibraryResolver';
+import { ControlGlass } from '../create-workspace/ControlGlass';
 import { CreationFavoriteButton } from './CreationFavoriteButton';
 import { CreationPreviewDialog } from './CreationPreviewDialog';
 import { VisualRecipeSummary } from './VisualRecipeSummary';
@@ -60,6 +63,8 @@ export interface HistoryPreviewModalProps {
   onDownloadOriginal?: (item: VisualImageHistoryItem) => void;
   onLocalEdit?: (item: VisualImageHistoryItem) => void;
   canNavigate?: boolean;
+  currentIndex?: number;
+  totalCount?: number;
   onPrevious?: () => void;
   onNext?: () => void;
   recipeAssets?: ResolvedVisualRecipeAsset[];
@@ -93,6 +98,8 @@ export function HistoryPreviewModal({
   onDownloadOriginal,
   onLocalEdit,
   canNavigate = false,
+  currentIndex,
+  totalCount,
   onPrevious,
   onNext,
   recipeAssets = [],
@@ -103,14 +110,19 @@ export function HistoryPreviewModal({
   const [copied, setCopied] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const deleteAnchor = useRef<HTMLButtonElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [thumbnailLoaded, setThumbnailLoaded] = useState(false);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const [previewLoaded, setPreviewLoaded] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [shouldLoadPreview, setShouldLoadPreview] = useState(false);
   const displayNegativePrompt = sanitizeLegacyAutoNegativePrompt(
     item.negativePrompt
   );
+  const promptText = item.prompt?.trim() || '';
   const thumbnailImageSourceUrl =
     getVisualImageDisplayUrl(item, 'thumbnail') || '';
   const previewImageSourceUrl = getVisualImageDisplayUrl(item, 'preview') || '';
@@ -131,6 +143,18 @@ export function HistoryPreviewModal({
   });
   const isImageReady =
     previewLoaded || (hasSeparateThumbnail && thumbnailLoaded);
+  const isImageFailed =
+    !isImageReady &&
+    ((!previewImageSourceUrl && !thumbnailImageSourceUrl) ||
+      (previewFailed && (!hasSeparateThumbnail || thumbnailFailed)));
+  const positionLabel =
+    canNavigate &&
+    typeof currentIndex === 'number' &&
+    currentIndex >= 0 &&
+    typeof totalCount === 'number' &&
+    totalCount > 1
+      ? `${currentIndex + 1} / ${totalCount}`
+      : undefined;
   const actualImageSize =
     item.actualImageSize ||
     (item.width && item.height ? `${item.width}x${item.height}` : '');
@@ -140,9 +164,22 @@ export function HistoryPreviewModal({
   // Shared overlay shell owns Escape/focus/scroll; this component owns history navigation.
   useEffect(() => {
     setCopied(false);
+    setConfirmOpen(false);
     setDeleteError('');
     setIsDeleting(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
   }, [item]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useHotkeys(
     'arrowleft,arrowright',
@@ -150,13 +187,15 @@ export function HistoryPreviewModal({
       if (event.key === 'ArrowLeft') onPrevious?.();
       else onNext?.();
     },
-    { enabled: canNavigate },
-    [onNext, onPrevious]
+    { enabled: canNavigate && !confirmOpen && !isDeleting },
+    [confirmOpen, isDeleting, onNext, onPrevious]
   );
 
   useEffect(() => {
     setThumbnailLoaded(false);
+    setThumbnailFailed(false);
     setPreviewLoaded(false);
+    setPreviewFailed(false);
     setShouldLoadPreview(false);
     if (!previewImageSourceUrl) return;
 
@@ -165,19 +204,29 @@ export function HistoryPreviewModal({
       hasSeparateThumbnail ? 80 : 0
     );
     return () => window.clearTimeout(timer);
-  }, [hasSeparateThumbnail, item.id, previewImageSourceUrl]);
+  }, [hasSeparateThumbnail, item.id, previewImageSourceUrl, retryNonce]);
 
   const handleCopy = async () => {
-    if (!onCopyPrompt) return;
+    if (!onCopyPrompt || !promptText) return;
     const negativePrompt = displayNegativePrompt || '';
     const text = negativePrompt
-      ? `${item.prompt.trim()}\n\nNegative prompt: ${negativePrompt}`
-      : item.prompt.trim();
+      ? `${promptText}\n\nNegative prompt: ${negativePrompt}`
+      : promptText;
     const ok = await onCopyPrompt(text);
     if (ok) {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1400);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1400);
     }
+  };
+
+  const handleRetryImage = () => {
+    setRetryNonce((value) => value + 1);
   };
 
   const handleDelete = async () => {
@@ -293,6 +342,7 @@ export function HistoryPreviewModal({
           size="sm"
           variant="outline"
           className="creator-preview-local-edit"
+          underlay={<ControlGlass />}
           disabled={isDeleting}
           onClick={handleLocalEdit}
         >
@@ -306,6 +356,7 @@ export function HistoryPreviewModal({
           size="sm"
           variant="outline"
           className="creator-preview-reedit"
+          underlay={<ControlGlass />}
           disabled={isDeleting}
           onClick={() => onReedit(item)}
         >
@@ -319,8 +370,10 @@ export function HistoryPreviewModal({
   return (
     <CreationPreviewDialog
       title={t('preview.title')}
+      positionLabel={positionLabel}
       ariaLabel={t('preview.title') as string}
       closeLabel={t('preview.close') as string}
+      closeDisabled={isDeleting}
       actions={actions}
       favoriteAction={
         onFavorite ? (
@@ -332,6 +385,12 @@ export function HistoryPreviewModal({
           />
         ) : undefined
       }
+      onSwipePrevious={
+        canNavigate && !confirmOpen && !isDeleting ? onPrevious : undefined
+      }
+      onSwipeNext={
+        canNavigate && !confirmOpen && !isDeleting ? onNext : undefined
+      }
       onClose={onClose}
       media={
         <div className="creator-preview-image">
@@ -342,6 +401,7 @@ export function HistoryPreviewModal({
                 size="icon"
                 variant="ghost"
                 className="creator-preview-nav prev"
+                disabled={isDeleting}
                 aria-label={t('promptCases.previousImage') as string}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -355,6 +415,7 @@ export function HistoryPreviewModal({
                 size="icon"
                 variant="ghost"
                 className="creator-preview-nav next"
+                disabled={isDeleting}
                 aria-label={t('promptCases.nextImage') as string}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -365,55 +426,94 @@ export function HistoryPreviewModal({
               </Button>
             </>
           )}
-          <button
-            type="button"
-            className={cn(
-              'creator-preview-image-zoom create-gallery-preview-image-button',
-              isImageReady ? 'is-loaded' : 'is-loading'
-            )}
-            onClick={() => onOpenImage?.(item)}
-            aria-label={t('preview.openFullscreen') as string}
-          >
-            {thumbnailImageUrl && hasSeparateThumbnail && (
-              <img
-                className={`creator-preview-image-thumb ${
-                  thumbnailLoaded ? 'is-loaded' : ''
-                }`}
-                src={thumbnailImageUrl}
-                alt=""
-                loading="eager"
-                decoding="async"
-                {...imageFetchPriority('high')}
-                referrerPolicy="no-referrer"
-                onLoad={() => setThumbnailLoaded(true)}
-              />
-            )}
-            {previewImageUrl && (
-              <img
-                className={`creator-preview-image-main ${
-                  previewLoaded ? 'is-loaded' : ''
-                }`}
-                src={previewImageUrl}
-                alt=""
-                loading="eager"
-                decoding="async"
-                {...imageFetchPriority(hasSeparateThumbnail ? 'auto' : 'high')}
-                referrerPolicy="no-referrer"
-                onLoad={() => setPreviewLoaded(true)}
-              />
-            )}
-            {!isImageReady && (
-              <span className="creator-preview-image-loading">
-                <Loader2 size={18} />
-                {t('history.thumbnailPreparing', {
-                  defaultValue: '图片加载中'
+          {isImageFailed ? (
+            <div className="creator-preview-media-error" role="alert">
+              <AlertCircle size={22} aria-hidden="true" />
+              <p>
+                {t('preview.imageLoadFailed', {
+                  defaultValue: '图片加载失败，可能是网络波动或链接已过期。'
                 })}
+              </p>
+              <div className="creator-preview-media-error-actions">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRetryImage}
+                >
+                  <RefreshCw data-icon="inline-start" />
+                  {t('preview.retryLoad', { defaultValue: '重新加载' })}
+                </Button>
+                {onDownloadOriginal && item.imageUrl ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onDownloadOriginal(item)}
+                  >
+                    <Download data-icon="inline-start" />
+                    {t('preview.downloadOriginal')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={cn(
+                'creator-preview-image-zoom create-gallery-preview-image-button',
+                isImageReady ? 'is-loaded' : 'is-loading'
+              )}
+              onClick={() => onOpenImage?.(item)}
+              aria-label={t('preview.openFullscreen') as string}
+            >
+              {thumbnailImageUrl && hasSeparateThumbnail && !thumbnailFailed && (
+                <img
+                  key={`thumb-${item.id}-${retryNonce}`}
+                  className={`creator-preview-image-thumb ${
+                    thumbnailLoaded ? 'is-loaded' : ''
+                  }`}
+                  src={thumbnailImageUrl}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  {...imageFetchPriority('high')}
+                  referrerPolicy="no-referrer"
+                  onLoad={() => setThumbnailLoaded(true)}
+                  onError={() => setThumbnailFailed(true)}
+                />
+              )}
+              {previewImageUrl && !previewFailed && (
+                <img
+                  key={`main-${item.id}-${retryNonce}`}
+                  className={`creator-preview-image-main ${
+                    previewLoaded ? 'is-loaded' : ''
+                  }`}
+                  src={previewImageUrl}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  {...imageFetchPriority(
+                    hasSeparateThumbnail ? 'auto' : 'high'
+                  )}
+                  referrerPolicy="no-referrer"
+                  onLoad={() => setPreviewLoaded(true)}
+                  onError={() => setPreviewFailed(true)}
+                />
+              )}
+              {!isImageReady && (
+                <span className="creator-preview-image-loading">
+                  <Loader2 size={18} />
+                  {t('history.thumbnailPreparing', {
+                    defaultValue: '图片加载中'
+                  })}
+                </span>
+              )}
+              <span aria-hidden>
+                <ZoomIn size={18} />
               </span>
-            )}
-            <span aria-hidden>
-              <ZoomIn size={18} />
-            </span>
-          </button>
+            </button>
+          )}
         </div>
       }
       details={
@@ -440,7 +540,7 @@ export function HistoryPreviewModal({
           <div className="creator-preview-prompt">
             <div className="creator-preview-prompt-head">
               <span>{t('preview.promptLabel')}</span>
-              {onCopyPrompt && (
+              {onCopyPrompt && promptText && (
                 <Button
                   type="button"
                   size="sm"
@@ -456,7 +556,10 @@ export function HistoryPreviewModal({
                 </Button>
               )}
             </div>
-            <pre>{item.prompt}</pre>
+            <pre>
+              {promptText ||
+                t('preview.emptyPrompt', { defaultValue: '暂无提示词' })}
+            </pre>
             {displayNegativePrompt && (
               <>
                 <span className="creator-preview-prompt-sub">

@@ -1,3 +1,4 @@
+import { ControlGlass } from '../create-workspace/ControlGlass';
 import { Check, Loader2, RefreshCw } from 'lucide-react';
 import { ActionSheet, Button } from '@/shared/ui';
 
@@ -31,7 +32,6 @@ export function GalleryFilterSheet({
     <ActionSheet
       open={open}
       title="筛选资产库"
-      description="按生成模型缩小结果范围，或重新载入最新图片与视频。"
       ariaLabel="资产库筛选"
       closeLabel="关闭"
       className="create-gallery-filter-sheet"
@@ -53,6 +53,8 @@ export function GalleryFilterSheet({
               type="button"
               variant="ghost"
               aria-pressed={selected}
+              data-initial-focus={selected || undefined}
+              underlay={selected ? <ControlGlass /> : undefined}
               trailingIcon={selected ? <Check /> : undefined}
               onClick={() => selectModel(option.value)}
             >

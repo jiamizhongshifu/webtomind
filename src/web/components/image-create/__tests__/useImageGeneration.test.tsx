@@ -605,6 +605,21 @@ describe('useImageGeneration', () => {
     setStatusText: vi.fn(),
     onGenerationSuccess: vi.fn()
   });
+  it('reports that a failed enqueue must keep the prompt', async () => {
+    agentApiMocks.enqueueVisualImageTask.mockRejectedValueOnce(
+      new Error('offline')
+    );
+    const params = scopedParams();
+    const { result, unmount } = renderHook(() =>
+      useImageGeneration({ ...params, isAuthenticated: true, userId: 'user-a' })
+    );
+    await act(async () => {
+      expect(await result.current.handleGenerate()).toBe(false);
+    });
+    expect(params.setError).toHaveBeenCalledWith(expect.any(String));
+    unmount();
+  });
+
   it('discards ownerless legacy queues and never submits their prompts', async () => {
     localStorage.setItem(
       'webtomind_image_generation_queue_v1',
@@ -683,7 +698,7 @@ describe('useImageGeneration', () => {
         useImageGeneration({ ...params, isAuthenticated: true, userId }),
       { initialProps: { userId: 'user-a' } }
     );
-    let running!: Promise<void>;
+    let running!: Promise<boolean>;
     act(() => {
       running = result.current.enqueueGenerationRequests([
         { prompt: 'A', assetIds: [] } as never,
@@ -696,7 +711,7 @@ describe('useImageGeneration', () => {
     rerender({ userId: 'user-b' });
     await act(async () => {
       resolveEnqueue({ taskId: 'old-task' });
-      await running;
+      expect(await running).toBe(false);
     });
     expect(agentApiMocks.enqueueVisualImageTask).toHaveBeenCalledTimes(1);
     expect(agentApiMocks.waitForVisualImageTask).not.toHaveBeenCalled();

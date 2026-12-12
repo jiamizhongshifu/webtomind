@@ -319,7 +319,7 @@ export function GoogleOneTapLoginPrompt({
   useEffect(() => {
     if (!promptVisible) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') requestClose();
+      if (event.key === 'Escape' && !event.defaultPrevented) requestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);

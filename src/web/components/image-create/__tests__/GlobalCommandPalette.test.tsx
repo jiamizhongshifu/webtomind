@@ -27,9 +27,14 @@ describe('GlobalCommandPalette', () => {
     expect(document.body.style.overflow).toBe('hidden');
     const input = screen.getByRole('combobox');
     await waitFor(() => expect(input).toHaveFocus());
-    fireEvent.keyDown(input, { key: 'Tab' });
-    expect(input).toHaveFocus();
+    const close = screen.getByRole('button', { name: '关闭命令面板' });
     fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Tab' });
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: '海边' } });
+    fireEvent.click(screen.getByRole('button', { name: '清空' }));
+    expect(input).toHaveValue('');
     expect(input).toHaveFocus();
 
     fireEvent.keyDown(input, { key: 'Escape' });

@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type TouchEvent
+} from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowLeft,
   ArrowRight,
   ClipboardList,
   ImagePlus,
@@ -22,6 +30,7 @@ import onboardingAssetsImage from '../../assets/create/onboarding-assets.webp';
 import onboardingPromptImage from '../../assets/create/onboarding-prompt.webp';
 import onboardingReferenceImage from '../../assets/create/onboarding-reference.webp';
 import onboardingTasksImage from '../../assets/create/onboarding-tasks.webp';
+import { ControlGlass } from '../create-workspace/ControlGlass';
 import { useModalScrollLock } from './useModalScrollLock';
 
 export const CREATE_ONBOARDING_STORAGE_KEY =
@@ -108,6 +117,13 @@ export function CreateOnboardingModal({
 }: CreateOnboardingModalProps) {
   const { t } = useTranslation('imageCreate');
   const [stepIndex, setStepIndex] = useState(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setStepIndex(0);
+    }
+  }, [open]);
 
   const steps = useMemo<OnboardingStep[]>(
     () => [
@@ -183,7 +199,12 @@ export function CreateOnboardingModal({
 
   const currentStep = steps[stepIndex];
   const StepIcon = currentStep.icon;
+  const isFirstStep = stepIndex === 0;
   const isLastStep = stepIndex === steps.length - 1;
+
+  const goPrevious = () => {
+    setStepIndex((current) => Math.max(current - 1, 0));
+  };
 
   const goNext = () => {
     if (isLastStep) {
@@ -191,6 +212,29 @@ export function CreateOnboardingModal({
       return;
     }
     setStepIndex((current) => current + 1);
+  };
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 52 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.4) {
+      return;
+    }
+    if (deltaX < 0 && !isLastStep) {
+      setStepIndex((current) => Math.min(current + 1, steps.length - 1));
+    } else if (deltaX > 0 && !isFirstStep) {
+      setStepIndex((current) => Math.max(current - 1, 0));
+    }
   };
 
   return (
@@ -204,6 +248,8 @@ export function CreateOnboardingModal({
         className="create-onboarding-modal gap-0 p-0"
         overlayClassName="create-onboarding-backdrop"
         showCloseButton={false}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
       >
         <DialogClose asChild>
           <Button
@@ -240,9 +286,21 @@ export function CreateOnboardingModal({
           </ul>
 
           <div className="create-onboarding-actions">
+            {!isFirstStep ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="create-onboarding-prev"
+                onClick={goPrevious}
+                leadingIcon={<ArrowLeft data-icon="inline-start" />}
+              >
+                {t('onboarding.previous', { defaultValue: '上一步' })}
+              </Button>
+            ) : null}
             <Button
               type="button"
-              className="create-onboarding-primary"
+              className="create-onboarding-primary studio-action"
+              underlay={<ControlGlass />}
               onClick={goNext}
               trailingIcon={<ArrowRight data-icon="inline-end" />}
             >
@@ -269,6 +327,7 @@ export function CreateOnboardingModal({
                 variant="ghost"
                 size="icon"
                 className={index === stepIndex ? 'active' : ''}
+                aria-current={index === stepIndex ? 'step' : undefined}
                 onClick={() => setStepIndex(index)}
                 aria-label={t('onboarding.goToStep', {
                   current: index + 1,
@@ -276,6 +335,9 @@ export function CreateOnboardingModal({
                 })}
               />
             ))}
+            <span className="create-onboarding-step-counter" aria-live="polite">
+              {stepIndex + 1} / {steps.length}
+            </span>
           </div>
         </div>
 

@@ -1388,6 +1388,54 @@ describe('PromptSeoLandingPage', () => {
     expect(screen.getByLabelText('搜索提示词案例')).toHaveValue('耳机');
   });
 
+  it('undoes removal in place without reloading saved cases', async () => {
+    const key = 'webtomind:prompt-case-favorites:v1';
+    window.localStorage.setItem(key, JSON.stringify(['first', 'second']));
+    getPublicPromptCaseMock.mockImplementation(async (id: string) =>
+      makePromptCase(id, { title: id })
+    );
+    renderPage('/zh-CN/prompts?view=favorites');
+    fireEvent.click(
+      await screen.findByRole('button', { name: '取消收藏案例：second' })
+    );
+    expect(screen.queryByText('second')).not.toBeInTheDocument();
+    expect(screen.getByText('first')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    expect(screen.getByText('second')).toBeInTheDocument();
+    expect(window.localStorage.getItem(key)).toBe(
+      JSON.stringify(['first', 'second'])
+    );
+    expect(getPublicPromptCaseMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears a fruitless search without leaving saved cases', async () => {
+    window.localStorage.setItem(
+      'webtomind:prompt-case-favorites:v1',
+      JSON.stringify(['case-1'])
+    );
+    getPublicPromptCaseMock.mockResolvedValue(promptCase);
+    renderPage('/zh-CN/prompts?view=favorites&q=zzzzzzz');
+    fireEvent.click(await screen.findByRole('button', { name: '清除关键词' }));
+    expect(await screen.findByText('案例一')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('在收藏中搜索')).toHaveValue('');
+  });
+
+  it('retries failed saved cases without refetching visible ones', async () => {
+    window.localStorage.setItem(
+      'webtomind:prompt-case-favorites:v1',
+      JSON.stringify(['first', 'second'])
+    );
+    getPublicPromptCaseMock
+      .mockResolvedValueOnce(makePromptCase('first', { title: 'first' }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(makePromptCase('second', { title: 'second' }));
+    renderPage('/zh-CN/prompts?view=favorites');
+    fireEvent.click(await screen.findByRole('button', { name: '重试' }));
+    expect(screen.getByText('first')).toBeInTheDocument();
+    expect(await screen.findByText('second')).toBeInTheDocument();
+    expect(getPublicPromptCaseMock).toHaveBeenCalledTimes(3);
+  });
+
   it('limits concurrent favorite detail requests', async () => {
     const favoriteIds = Array.from({ length: 8 }, (_, index) => {
       return `favorite-${index + 1}`;

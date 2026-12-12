@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import { useUnsavedChanges } from '@/shared/ui/Dialog';
 import React, {
   createContext,
@@ -241,6 +242,7 @@ function AuthModal({
     isLoading
   } = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
+  const restoreEmailToggle = React.useRef(false);
   const [authStep, setAuthStep] = useState<'sso' | 'email'>('sso');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -451,6 +453,7 @@ function AuthModal({
                       onClick={handleGoogleLogin}
                       variant="secondary"
                       size="lg"
+                      data-initial-focus="true"
                       className="auth-modal-google"
                       aria-label={t('login.continueWithGoogle') as string}
                       leadingIcon={<GoogleIcon />}
@@ -478,11 +481,19 @@ function AuthModal({
                   <button
                     type="button"
                     className="auth-modal-email-toggle"
+                    ref={(button) => {
+                      if (button && restoreEmailToggle.current) {
+                        restoreEmailToggle.current = false;
+                        button.focus();
+                      }
+                    }}
+                    data-glass-host=""
                     onClick={() => {
                       setAuthStep('email');
                       setError(null);
                     }}
                   >
+                    <ControlGlass />
                     {t('login.continueWithEmail')}
                   </button>
                 </>
@@ -492,6 +503,7 @@ function AuthModal({
                     type="button"
                     className="auth-modal-back"
                     onClick={() => {
+                      restoreEmailToggle.current = true;
                       setAuthStep('sso');
                       setError(null);
                     }}
@@ -511,6 +523,8 @@ function AuthModal({
                     >
                       <Input
                         id="auth-modal-email"
+                        autoFocus
+                        autoComplete="email"
                         type="email"
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
@@ -528,6 +542,9 @@ function AuthModal({
                     >
                       <Input
                         id="auth-modal-password"
+                        autoComplete={
+                          mode === 'login' ? 'current-password' : 'new-password'
+                        }
                         type="password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -582,6 +599,7 @@ function AuthModal({
                       isLoading={isSubmitting || isLoading}
                       variant="primary"
                       size="lg"
+                      underlay={<ControlGlass />}
                       className="auth-modal-submit"
                     >
                       {isSubmitting

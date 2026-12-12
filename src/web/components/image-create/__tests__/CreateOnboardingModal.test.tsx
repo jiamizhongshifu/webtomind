@@ -93,4 +93,21 @@ describe('CreateOnboardingModal', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('shows a visible Back action and step counter after advancing', () => {
+    render(<CreateOnboardingModal open onClose={vi.fn()} />);
+
+    expect(screen.getByText('1 / 4')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /上一步|onboarding\.previous/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(screen.getByText('2 / 4')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /上一步|onboarding\.previous/i })
+    );
+    expect(screen.getByText('1 / 4')).toBeInTheDocument();
+  });
 });

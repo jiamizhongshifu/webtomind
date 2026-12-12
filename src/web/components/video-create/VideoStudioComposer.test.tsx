@@ -6,6 +6,7 @@ import { VideoStudioComposer } from './VideoStudioComposer';
 function renderComposer(
   overrides: Partial<{
     prompt: string;
+    onGenerate: () => void;
     referenceUploading: 'image' | 'video' | 'audio' | null;
     frameUploadSlot: 'first' | 'last' | null;
     error: string;
@@ -66,7 +67,7 @@ function renderComposer(
       authLoading={false}
       error={overrides.error}
       onRandomPrompt={vi.fn()}
-      onGenerate={vi.fn()}
+      onGenerate={overrides.onGenerate || vi.fn()}
       onLogin={vi.fn()}
     />
   );
@@ -111,7 +112,9 @@ describe('VideoStudioComposer upload feedback', () => {
     const generate = screen.getByRole('button', {
       name: '生成 · 约每秒 10 积分 · 本次共 80 积分'
     });
-    const estimate = generate.querySelector('.creation-generate-button-estimate');
+    const estimate = generate.querySelector(
+      '.creation-generate-button-estimate'
+    );
     expect(estimate).not.toBeNull();
     expect(estimate?.textContent).toContain('80 积分');
     expect(
@@ -121,7 +124,11 @@ describe('VideoStudioComposer upload feedback', () => {
   });
 
   it('shows a media upload skeleton above the prompt', () => {
-    renderComposer({ referenceUploading: 'video' });
+    const onGenerate = vi.fn();
+    renderComposer({ referenceUploading: 'video', onGenerate, prompt: '海边' });
+    expect(screen.getByRole('button', { name: /上传中 ·/ })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(onGenerate).not.toHaveBeenCalled();
 
     expect(screen.getByLabelText('已引用图片')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: '视频1 上传中' })).toBeVisible();
@@ -129,6 +136,7 @@ describe('VideoStudioComposer upload feedback', () => {
 
   it('shows a frame upload skeleton above the prompt', () => {
     renderComposer({ frameUploadSlot: 'first' });
+    expect(screen.getByRole('button', { name: /上传中 ·/ })).toBeDisabled();
 
     expect(screen.getByRole('status', { name: '首帧 上传中' })).toBeVisible();
   });

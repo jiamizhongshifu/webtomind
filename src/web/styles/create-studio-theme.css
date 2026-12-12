@@ -61,38 +61,9 @@ html:not(.dark)
   .video-studio-v2
   .create-side-nav
   nav
-  a:is(:hover, :focus-visible, .active) {
+  a:not(.active):is(:hover, :focus-visible) {
   color: var(--product-text-primary, #171a20);
   background: var(--product-surface-subtle, #f1f3f5);
-}
-
-/* Shared composer and generation affordance. */
-html:not(.dark)
-  :is(.image-studio-v2, .video-studio-v2)
-  .creation-generate-button {
-  color: var(--studio-accent-ink);
-  background: var(--studio-accent-soft);
-}
-
-html:not(.dark)
-  :is(.image-studio-v2, .video-studio-v2)
-  .creation-generate-button-surface {
-  color: #ffffff;
-  background: var(--studio-accent);
-  box-shadow: 0 6px 16px rgba(22, 113, 217, 0.24);
-}
-
-html:not(.dark)
-  :is(.image-studio-v2, .video-studio-v2)
-  .creation-generate-button:is(:hover, :focus-visible):not(:disabled) {
-  background: #dcecff;
-}
-
-html:not(.dark)
-  :is(.image-studio-v2, .video-studio-v2)
-  .creation-generate-button:is(:hover, :focus-visible):not(:disabled)
-  .creation-generate-button-surface {
-  background: var(--studio-accent-hover);
 }
 
 html:not(.dark) .image-studio-v2 .image-studio-composer > small.is-guidance {

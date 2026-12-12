@@ -17,6 +17,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateVideoPage } from '../CreateVideoPage';
 
 const testState = vi.hoisted(() => ({
+  openAuthModal: vi.fn(),
   enqueueVisualVideoTask: vi.fn(),
   waitForVisualVideoTask: vi.fn(),
   getVisualImageHistoryResult: vi.fn(),
@@ -37,6 +38,10 @@ const testState = vi.hoisted(() => ({
     isAuthenticated: true,
     isLoading: false
   }
+}));
+
+vi.mock('../../components/AuthModal', () => ({
+  useAuthModal: () => ({ openAuthModal: testState.openAuthModal })
 }));
 
 vi.mock('../../components/image-create/CreateWorkspaceFrame', () => ({
@@ -253,7 +258,7 @@ describe('CreateVideoPage Krea-style workflow', () => {
     });
 
     expect(
-      screen.getByText('把一个镜头想法，变成可直接使用的视频。')
+      screen.getByText('描述主体和动作，或选一个示例开始修改。')
     ).toBeVisible();
     expect(screen.getByRole('region', { name: '视频创作器' })).toBeVisible();
     expect(screen.queryByText('推荐配方')).not.toBeInTheDocument();
@@ -334,7 +339,9 @@ describe('CreateVideoPage Krea-style workflow', () => {
     });
     fireEvent.mouseEnter(resolutionButton);
     fireEvent.focus(resolutionButton);
-    expect(screen.queryByRole('dialog', { name: '分辨率 设置' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: '分辨率 设置' })
+    ).not.toBeInTheDocument();
     fireEvent.click(resolutionButton);
     expect(screen.getByRole('dialog', { name: '分辨率 设置' })).toBeVisible();
 
@@ -491,6 +498,10 @@ describe('CreateVideoPage Krea-style workflow', () => {
       );
     });
     expect(screen.getByText('已补齐镜头与动作')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '撤销替换' }));
+    const editor = screen.getByRole('textbox', { name: '视频提示词' });
+    expect(editor).toHaveValue('拍一个香水广告');
+    expect(editor).toHaveFocus();
   });
 
   it('shows the official Seedance 2.5 and all verified 2.0 models as selectable', async () => {
@@ -578,6 +589,30 @@ describe('CreateVideoPage Krea-style workflow', () => {
       );
     });
     expect(testState.optimizeVideoPrompt).not.toHaveBeenCalled();
+  });
+
+  it('keeps the next draft if the previous submission finishes while typing', async () => {
+    let accept!: (task: { taskId: string; pollAfterMs: number }) => void;
+    testState.enqueueVisualVideoTask.mockReturnValueOnce(
+      new Promise((resolve) => {
+        accept = resolve;
+      })
+    );
+    renderPage();
+    const editor = screen.getByRole('textbox', { name: '视频提示词' });
+    fireEvent.change(editor, { target: { value: '镜头沿海岸移动' } });
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /生成 · 约每秒/ })
+      ).toBeEnabled()
+    );
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    await waitFor(() =>
+      expect(testState.enqueueVisualVideoTask).toHaveBeenCalledTimes(1)
+    );
+    fireEvent.change(editor, { target: { value: '新镜头' } });
+    await act(async () => accept({ taskId: 'test', pollAfterMs: 0 }));
+    expect(editor).toHaveValue('新镜头');
   });
 
   it('continues generation with the original prompt when automatic optimization fails', async () => {
@@ -859,7 +894,19 @@ describe('CreateVideoPage Krea-style workflow', () => {
     ).toBeVisible();
   });
 
-  it('routes unauthenticated users to login from the generate control', async () => {
+  it('lets users edit an example without submitting and undo the replacement', async () => {
+    renderPage();
+    const editor = screen.getByRole('textbox', {name:'视频提示词'});
+    fireEvent.change(editor, {target: {value:'原始草稿'}});
+    fireEvent.click(screen.getByRole('button', { name: '香水特写' }));
+    expect(editor).toHaveFocus();
+    expect((editor as HTMLTextAreaElement).value).toContain('透明玻璃香水瓶');
+    expect(testState.enqueueVisualVideoTask).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', {name:'撤销替换'}));
+    expect(editor).toHaveValue('原始草稿');
+  });
+
+  it('opens login in place without losing the draft', async () => {
     testState.auth.isAuthenticated = false;
     renderPage();
 
@@ -867,6 +914,7 @@ describe('CreateVideoPage Krea-style workflow', () => {
       expect(screen.getByRole('button', { name: /登录后生成/ })).toBeEnabled();
     });
     fireEvent.click(screen.getByRole('button', { name: /登录后生成/ }));
-    expect(await screen.findByText('登录页')).toBeVisible();
+    expect(testState.openAuthModal).toHaveBeenCalledWith({redirectTo:'/zh-CN/create/video', source:'create_video'});
+    expect(screen.getByRole('textbox', {name:'视频提示词'})).toBeVisible();
   });
 });

@@ -1,5 +1,4 @@
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -60,6 +59,7 @@ function renderComposer(
     withReference: boolean;
     referenceUploadItems: ReferenceUploadPreviewItem[];
     generationDisabled: boolean;
+    generating: boolean;
     firstCreationMode: boolean;
     isMember: boolean;
     membershipLoading: boolean;
@@ -143,6 +143,7 @@ function renderComposer(
       onRequestMembership={callbacks.onRequestMembership}
       onGenerate={callbacks.onGenerate}
       generationDisabled={overrides.generationDisabled}
+      generating={overrides.generating}
       firstCreationMode={overrides.firstCreationMode}
       estimatedCost={2}
       estimatedUnitCost={2}
@@ -403,7 +404,7 @@ describe('ImageStudioComposer', () => {
   });
 
   it('shows upload skeletons above the prompt while reference images upload', () => {
-    renderComposer({
+    const { callbacks } = renderComposer({
       referenceUploadItems: [
         {
           clientId: 'upload-one',
@@ -420,6 +421,9 @@ describe('ImageStudioComposer', () => {
       ]
     });
 
+    expect(screen.getByRole('button', { name: '参考图上传中' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(callbacks.onGenerate).not.toHaveBeenCalled();
     expect(screen.getByLabelText('已引用的参考图')).toBeInTheDocument();
     expect(
       screen.getByRole('status', { name: '参考图 1 上传中' })
@@ -817,25 +821,12 @@ describe('ImageStudioComposer', () => {
     }
   });
 
-  it('shows immediate processing feedback after generate is clicked', () => {
-    vi.useFakeTimers();
-    try {
-      const { callbacks } = renderComposer();
-      fireEvent.click(
-        screen.getByRole('button', { name: '生成，预计每张消耗 2 积分' })
-      );
-
-      expect(callbacks.onGenerate).toHaveBeenCalledOnce();
-      expect(
-        screen.getByRole('button', { name: '正在处理生成请求' })
-      ).toHaveAttribute('aria-busy', 'true');
-
-      act(() => vi.advanceTimersByTime(720));
-      expect(
-        screen.getByRole('button', { name: '生成，预计每张消耗 2 积分' })
-      ).toHaveAttribute('aria-busy', 'false');
-    } finally {
-      vi.useRealTimers();
-    }
+  it('blocks both click and Enter while a submission is in progress', () => {
+    const { callbacks } = renderComposer({ generating: true });
+    const button = screen.getByRole('button', { name: '正在处理生成请求' });
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(button);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(callbacks.onGenerate).not.toHaveBeenCalled();
   });
 });

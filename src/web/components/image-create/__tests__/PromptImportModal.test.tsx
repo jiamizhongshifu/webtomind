@@ -70,4 +70,20 @@ describe('PromptImportModal', () => {
       screen.getByRole('dialog', { name: 'Import prompt' })
     ).toBeInTheDocument();
   });
+
+  it('supports Cmd/Ctrl+Enter submit and undoable clear', () => {
+    const onChange = vi.fn();
+    const onSubmit = vi.fn();
+    renderPromptImportModal({ onChange, onSubmit });
+
+    const textarea = screen.getByPlaceholderText('Paste prompt');
+    fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /upload\.clearInput|清空/i }));
+    expect(onChange).toHaveBeenCalledWith('');
+
+    fireEvent.click(screen.getByRole('button', { name: /upload\.undoClear|撤销清空/i }));
+    expect(onChange).toHaveBeenLastCalledWith('cinematic portrait');
+  });
 });

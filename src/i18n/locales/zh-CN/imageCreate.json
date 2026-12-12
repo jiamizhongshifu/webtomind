@@ -500,9 +500,12 @@
     "deleteConfirm": "确定要删除这张图片吗？删除后无法恢复。",
     "deleteFailed": "图片删除失败，请稍后重试。",
     "promptLabel": "提示词",
+    "emptyPrompt": "暂无提示词",
     "negativeLabel": "负向 Prompt",
     "openFullscreen": "全屏浏览图片",
     "downloadOriginal": "下载原图",
+    "imageLoadFailed": "图片加载失败，可能是网络波动或链接已过期。",
+    "retryLoad": "重新加载",
     "meta": {
       "model": "模型",
       "time": "时间",
@@ -841,6 +844,7 @@
   "onboarding": {
     "close": "关闭新手引导",
     "skip": "跳过引导",
+    "previous": "上一步",
     "next": "下一步",
     "start": "开始创作",
     "progress": "新手引导进度",

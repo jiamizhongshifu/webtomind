@@ -1,3 +1,5 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
+import { usePromptDraft } from '../components/create-workspace/usePromptDraft';
 import {
   useCallback,
   useEffect,
@@ -7,6 +9,7 @@ import {
   type ChangeEvent
 } from 'react';
 import { Film } from 'lucide-react';
+import { useAuthModal } from '../components/AuthModal';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CreateWorkspaceFrame } from '../components/image-create/CreateWorkspaceFrame';
 import { HistoryGalleryModal } from '../components/image-create/HistoryGalleryModal';
@@ -79,14 +82,38 @@ type ReferenceMediaType = 'image' | 'video' | 'audio';
 const VIDEO_FRAME_GALLERY_PAGE_SIZE = 24;
 const SAMPLE_PROMPTS = {
   zh: [
-    '透明玻璃香水瓶立在浅水中，微距镜头缓慢推进，晨光掠过瓶身，水波自然扩散，5 秒商业广告质感。',
-    '年轻创作者站在城市天台，镜头从背后平稳移动到侧脸，远处夜景灯光流动，真实电影感。',
-    '白色无线耳机悬浮旋转，柔和棚拍光扫过产品边缘，镜头轻微环绕，背景干净克制。'
+    {
+      label: '香水特写',
+      prompt:
+        '透明玻璃香水瓶立在浅水中，微距镜头缓慢推进，晨光掠过瓶身，水波自然扩散，商业广告质感。'
+    },
+    {
+      label: '天台人像',
+      prompt:
+        '年轻创作者站在城市天台，镜头从背后平稳移动到侧脸，远处夜景灯光流动，真实电影感。'
+    },
+    {
+      label: '耳机环绕',
+      prompt:
+        '白色无线耳机悬浮旋转，柔和棚拍光扫过产品边缘，镜头轻微环绕，背景干净克制。'
+    }
   ],
   en: [
-    'A transparent perfume bottle stands in shallow water. A slow macro push-in catches morning light across the glass while ripples spread naturally, premium 5-second commercial.',
-    'A young creator stands on a city rooftop. The camera moves steadily from behind to a side profile as distant night lights flow, grounded cinematic realism.',
-    'White wireless earbuds float and rotate under soft studio lighting. The camera makes a subtle orbit against a clean restrained background.'
+    {
+      label: 'Perfume close-up',
+      prompt:
+        'A transparent perfume bottle stands in shallow water. A slow macro push-in catches morning light across the glass while ripples spread naturally, premium commercial.'
+    },
+    {
+      label: 'Rooftop portrait',
+      prompt:
+        'A young creator stands on a city rooftop. The camera moves steadily from behind to a side profile as distant night lights flow, grounded cinematic realism.'
+    },
+    {
+      label: 'Earbud orbit',
+      prompt:
+        'White wireless earbuds float and rotate under soft studio lighting. The camera makes a subtle orbit against a clean restrained background.'
+    }
   ]
 } as const;
 
@@ -95,7 +122,7 @@ const COPY = {
     seoTitle: 'WebToMind 视频创作 | Seedance AI 视频生成',
     seoDescription:
       '使用 Seedance AI 生成短视频，支持首尾帧、计费预估、任务轮询和历史预览。',
-    intro: '把一个镜头想法，变成可直接使用的视频。',
+    intro: '描述主体和动作，或选一个示例开始修改。',
     recent: '最近生成',
     recentHint: '点击视频查看详情、复制提示词或下载原文件。',
     pending: '视频生成中',
@@ -148,7 +175,7 @@ const COPY = {
     seoTitle: 'WebToMind Video Studio | Seedance AI video generation',
     seoDescription:
       'Generate short videos with Seedance AI, first/last frames, cost estimates, task polling and history preview.',
-    intro: 'Turn one shot idea into a video you can use.',
+    intro: 'Describe the subject and motion, or start with an example.',
     recent: 'Recent generations',
     recentHint:
       'Open a video to inspect, copy its prompt or download the file.',
@@ -330,6 +357,7 @@ function AccountVideoPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { openAuthModal } = useAuthModal();
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -341,7 +369,8 @@ function AccountVideoPage() {
   const isEnglish = localePrefix === '/en-US';
   const copy = isEnglish ? COPY.en : COPY.zh;
 
-  const [prompt, setPrompt] = useState('');
+  const { prompt, setPrompt, replacePrompt, undoReplacement, clearSubmitted } =
+    usePromptDraft('');
   const promptUserEditVersionRef = useRef(0);
   const lastOptimizationRef = useRef<{
     prompt: string;
@@ -494,6 +523,44 @@ function AccountVideoPage() {
   const sessionConversation = useImageSessionConversation(
     sessionTurns,
     'video'
+  );
+  const previewableVideos = useMemo(() => {
+    const seen = new Set<string>();
+    const list: VisualVideoGenerationItem[] = [];
+    for (const item of Object.values(sessionConversation.historyById)) {
+      if (
+        item &&
+        'videoUrl' in item &&
+        item.generationId &&
+        !seen.has(item.generationId)
+      ) {
+        seen.add(item.generationId);
+        list.push(item);
+      }
+    }
+    return list;
+  }, [sessionConversation.historyById]);
+  const previewVideoIndex = useMemo(
+    () =>
+      previewVideo
+        ? previewableVideos.findIndex(
+            (item) => item.generationId === previewVideo.generationId
+          )
+        : -1,
+    [previewVideo, previewableVideos]
+  );
+  const canNavigatePreviewVideos =
+    previewVideoIndex >= 0 && previewableVideos.length > 1;
+  const goToPreviewVideo = useCallback(
+    (direction: -1 | 1) => {
+      if (!canNavigatePreviewVideos) return;
+      const nextIndex =
+        (previewVideoIndex + direction + previewableVideos.length) %
+        previewableVideos.length;
+      const nextItem = previewableVideos[nextIndex];
+      if (nextItem) setPreviewVideo(nextItem);
+    },
+    [canNavigatePreviewVideos, previewVideoIndex, previewableVideos]
   );
 
   const toggleVideoFavorite = useCallback(
@@ -694,7 +761,7 @@ function AccountVideoPage() {
       return;
     }
     setActiveSessionId(params.get('sessionId') || undefined);
-  }, [location.search]);
+  }, [setPrompt, location.search]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -758,7 +825,14 @@ function AccountVideoPage() {
     return () => {
       cancelled = true;
     };
-  }, [isEnglish, location.pathname, location.search, location.state, navigate]);
+  }, [
+    setPrompt,
+    isEnglish,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate
+  ]);
 
   const hasPendingSessionTurns = sessionTurns.some(
     (turn) => turn.status === 'pending' || turn.status === 'running'
@@ -1261,25 +1335,28 @@ function AccountVideoPage() {
     ]
   );
 
-  const appendPromptMention = useCallback((token: string) => {
-    promptUserEditVersionRef.current += 1;
-    setPrompt((current) => {
-      if (current.includes(token)) return current;
-      return current.trim() ? `${current.trimEnd()}\n${token} ` : `${token} `;
-    });
-    window.requestAnimationFrame(() => {
-      const textarea = document.getElementById(
-        'video-studio-prompt'
-      ) as HTMLTextAreaElement | null;
-      textarea?.focus();
-      if (textarea) {
-        textarea.setSelectionRange(
-          textarea.value.length,
-          textarea.value.length
-        );
-      }
-    });
-  }, []);
+  const appendPromptMention = useCallback(
+    (token: string) => {
+      promptUserEditVersionRef.current += 1;
+      setPrompt((current) => {
+        if (current.includes(token)) return current;
+        return current.trim() ? `${current.trimEnd()}\n${token} ` : `${token} `;
+      });
+      window.requestAnimationFrame(() => {
+        const textarea = document.getElementById(
+          'video-studio-prompt'
+        ) as HTMLTextAreaElement | null;
+        textarea?.focus();
+        if (textarea) {
+          textarea.setSelectionRange(
+            textarea.value.length,
+            textarea.value.length
+          );
+        }
+      });
+    },
+    [setPrompt]
+  );
 
   const mentionReference = useCallback(
     (mediaType: ReferenceMediaType, index: number) => {
@@ -1381,7 +1458,7 @@ function AccountVideoPage() {
         return next;
       });
     },
-    []
+    [setPrompt]
   );
 
   const clearFrameReference = useCallback(
@@ -1398,7 +1475,7 @@ function AccountVideoPage() {
         return next;
       });
     },
-    [setFrameUrl]
+    [setPrompt, setFrameUrl]
   );
 
   const requestPromptOptimization = useCallback(
@@ -1463,7 +1540,7 @@ function AccountVideoPage() {
         prompt: nextPrompt,
         contextKey: promptOptimizationContextKey
       };
-      setPrompt(nextPrompt);
+      replacePrompt(nextPrompt);
       setStatus(optimized.summary || copy.optimizedPrompt);
     } catch (optimizeError) {
       setStatus('');
@@ -1484,6 +1561,7 @@ function AccountVideoPage() {
     isAuthenticated,
     prompt,
     promptOptimizationContextKey,
+    replacePrompt,
     requestPromptOptimization
   ]);
 
@@ -1694,7 +1772,6 @@ function AccountVideoPage() {
         lastOptimizationRef.current?.prompt === trimmedPrompt &&
         lastOptimizationRef.current.contextKey === promptOptimizationContextKey;
       if (autoOptimize && !matchesLastOptimization) {
-        const editVersion = promptUserEditVersionRef.current;
         setPromptOptimizing(true);
         setStatus(copy.optimizingPrompt);
         try {
@@ -1709,9 +1786,6 @@ function AccountVideoPage() {
             prompt: promptToSubmit,
             contextKey: promptOptimizationContextKey
           };
-          if (promptUserEditVersionRef.current === editVersion) {
-            setPrompt(promptToSubmit);
-          }
         } catch (optimizeError) {
           const reason = toUserFacingError(
             optimizeError,
@@ -1797,7 +1871,7 @@ function AccountVideoPage() {
           : queuedStatus
       );
       window.dispatchEvent(new CustomEvent('credits-changed'));
-      setPrompt('');
+      if (!failed) clearSubmitted();
     } catch (submitError) {
       setPromptOptimizing(false);
       setError(
@@ -1815,6 +1889,7 @@ function AccountVideoPage() {
     aspectRatio,
     authLoading,
     autoOptimize,
+    clearSubmitted,
     availabilityMessage,
     copy,
     creationMode,
@@ -1845,11 +1920,23 @@ function AccountVideoPage() {
     videoAvailable
   ]);
 
-  const goToLogin = useCallback(() => {
-    navigate(
-      `/login?redirect=${encodeURIComponent(location.pathname)}&source=create_video`
-    );
-  }, [location.pathname, navigate]);
+  const samples = isEnglish ? SAMPLE_PROMPTS.en : SAMPLE_PROMPTS.zh;
+  const hasSourceMedia =
+    creationMode !== 'auto' ||
+    referenceImageUrls.length > 0 ||
+    referenceVideoUrls.length > 0 ||
+    referenceAudioUrls.length > 0 ||
+    referenceUploading ||
+    frameUploadSlot;
+  const applyExample = (text: string) => {
+    promptUserEditVersionRef.current += 1;
+    replacePrompt(text);
+    setError('');
+    setStatus('');
+    document
+      .getElementById('video-studio-prompt')
+      ?.focus({ preventScroll: true });
+  };
 
   const downloadVideo = useCallback((item: VisualVideoGenerationItem) => {
     window.open(item.videoUrl, '_blank', 'noopener,noreferrer');
@@ -1875,7 +1962,12 @@ function AccountVideoPage() {
         document.getElementById('video-studio-prompt')?.focus();
       });
     },
-    [model.supportedAspectRatios, model.supportedDurations, selectModel]
+    [
+      setPrompt,
+      model.supportedAspectRatios,
+      model.supportedDurations,
+      selectModel
+    ]
   );
 
   const copySessionPrompt = useCallback(
@@ -1919,7 +2011,32 @@ function AccountVideoPage() {
                 <Film />
               </span>
               <h1>{model.label}</h1>
-              <p>{copy.intro}</p>
+              {hasSourceMedia ? (
+                <p>
+                  {isEnglish
+                    ? 'Describe how the subject and camera should move.'
+                    : '写下画面中的动作和镜头移动方式。'}
+                </p>
+              ) : (
+                <>
+                  <p>{copy.intro}</p>
+                  <div className="video-studio-examples">
+                    {samples.map((sample) => (
+                      <button
+                        key={sample.label}
+                        className="studio-choice"
+                        data-glass-host=""
+                        type="button"
+                        disabled={promptOptimizing}
+                        onClick={() => applyExample(sample.prompt)}
+                      >
+                        <ControlGlass />
+                        {sample.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </header>
           ) : (
             <ImageSessionConversation
@@ -2002,12 +2119,26 @@ function AccountVideoPage() {
             authLoading={authLoading}
             error={error}
             status={status}
-            onRandomPrompt={() => {
-              const samples = isEnglish ? SAMPLE_PROMPTS.en : SAMPLE_PROMPTS.zh;
-              setPrompt(samples[Math.floor(Math.random() * samples.length)]);
-            }}
+            onRandomPrompt={() =>
+              applyExample(
+                samples[Math.floor(Math.random() * samples.length)].prompt
+              )
+            }
+            onUndoPrompt={
+              undoReplacement &&
+              (() => {
+                promptUserEditVersionRef.current += 1;
+                undoReplacement();
+                setStatus('');
+              })
+            }
             onGenerate={() => void submit()}
-            onLogin={goToLogin}
+            onLogin={() =>
+              openAuthModal({
+                redirectTo: `${location.pathname}${location.search}`,
+                source: 'create_video'
+              })
+            }
           />
         </div>
       </section>
@@ -2061,6 +2192,11 @@ function AccountVideoPage() {
           onReuse={() => regenerateVideo(previewVideo)}
           onFavorite={() => void toggleVideoFavorite(previewVideo)}
           favoriteLoading={favoriteLoadingIds.has(previewVideo.generationId)}
+          canNavigate={canNavigatePreviewVideos}
+          currentIndex={previewVideoIndex}
+          totalCount={previewableVideos.length}
+          onPrevious={() => goToPreviewVideo(-1)}
+          onNext={() => goToPreviewVideo(1)}
         />
       ) : null}
 

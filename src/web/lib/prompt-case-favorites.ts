@@ -77,15 +77,39 @@ export function usePromptCaseFavorites() {
     [favoriteIdSet]
   );
 
-  const toggleFavorite = useCallback((caseId?: string | null) => {
-    if (!caseId) return;
-    setFavoriteIds((currentIds) => {
-      const nextIds = currentIds.includes(caseId)
-        ? currentIds.filter((id) => id !== caseId)
-        : [caseId, ...currentIds];
-      return writePromptCaseFavoriteIds(nextIds);
-    });
-  }, []);
+  const [removed, setRemoved] = useState<{ id: string; index: number } | null>(
+    null
+  );
 
-  return { favoriteIds, favoriteIdSet, isFavorited, toggleFavorite };
+  const toggleFavorite = useCallback(
+    (caseId?: string | null) => {
+      if (!caseId) return;
+      const index = favoriteIds.indexOf(caseId);
+      setRemoved(index < 0 ? null : { id: caseId, index });
+      const nextIds =
+        index < 0
+          ? [caseId, ...favoriteIds]
+          : favoriteIds.filter((id) => id !== caseId);
+      setFavoriteIds(writePromptCaseFavoriteIds(nextIds));
+    },
+    [favoriteIds]
+  );
+
+  const undoRemoval = () => {
+    if (!removed || favoriteIdSet.has(removed.id)) return;
+    const ids = [...favoriteIds];
+    ids.splice(removed.index, 0, removed.id);
+    setRemoved(null);
+    setFavoriteIds(writePromptCaseFavoriteIds(ids));
+  };
+
+  return {
+    favoriteIds,
+    favoriteIdSet,
+    isFavorited,
+    toggleFavorite,
+    removedId: removed && !favoriteIdSet.has(removed.id) ? removed.id : null,
+    undoRemoval,
+    dismissRemoval: () => setRemoved(null)
+  };
 }

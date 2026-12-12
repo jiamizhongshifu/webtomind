@@ -1,6 +1,9 @@
-import { Copy, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, Copy, Sparkles } from 'lucide-react';
 import type { VisualMoodboard } from '@/shared/create-workspace-v2';
 import { Button, IconButton, Textarea } from '@/shared/ui';
+
+const MAX_GUIDELINE_LINES = 12;
 
 interface MoodboardDetailSummaryProps {
   board: VisualMoodboard;
@@ -21,6 +24,49 @@ export function MoodboardDetailSummary({
   onGuidelinesChange,
   onSaveGuidelines
 }: MoodboardDetailSummaryProps) {
+  const [keywordsCopied, setKeywordsCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const guidelineLineCount = guidelinesDraft
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean).length;
+  const guidelineOverflow = guidelineLineCount > MAX_GUIDELINE_LINES;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyKeywords = async () => {
+    if (!board.keywords.length) return;
+    try {
+      await navigator.clipboard?.writeText(board.keywords.join(', '));
+      setKeywordsCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setKeywordsCopied(false);
+        copyTimerRef.current = null;
+      }, 1600);
+    } catch {
+      setKeywordsCopied(false);
+    }
+  };
+
+  const handleGuidelinesKeyDown = (
+    event: KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (event.nativeEvent.isComposing || savingGuidelines) return;
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      onSaveGuidelines();
+    }
+  };
+
   const profile =
     board.tasteProfile ||
     (isEnglish
@@ -51,13 +97,19 @@ export function MoodboardDetailSummary({
           <h2>{isEnglish ? 'Keywords' : '关键词'}</h2>
           {board.keywords.length > 0 ? (
             <IconButton
-              label={isEnglish ? 'Copy keywords' : '复制关键词'}
+              label={
+                keywordsCopied
+                  ? isEnglish
+                    ? 'Keywords copied'
+                    : '关键词已复制'
+                  : isEnglish
+                    ? 'Copy keywords'
+                    : '复制关键词'
+              }
               variant="ghost"
               size="sm"
-              icon={<Copy />}
-              onClick={() =>
-                void navigator.clipboard.writeText(board.keywords.join(', '))
-              }
+              icon={keywordsCopied ? <Check /> : <Copy />}
+              onClick={() => void handleCopyKeywords()}
             />
           ) : null}
         </header>
@@ -101,21 +153,35 @@ export function MoodboardDetailSummary({
               }
               aria-label={isEnglish ? 'Generation guidelines' : '生成指导'}
               onChange={(event) => onGuidelinesChange(event.target.value)}
+              onKeyDown={handleGuidelinesKeyDown}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={savingGuidelines}
-              onClick={onSaveGuidelines}
-            >
-              {savingGuidelines
-                ? isEnglish
-                  ? 'Saving…'
-                  : '保存中…'
-                : isEnglish
-                  ? 'Save guidelines'
-                  : '保存指导'}
-            </Button>
+            <div className="moodboard-guidelines-footer">
+              <span
+                className="creator-upload-field-count"
+                data-overflow={guidelineOverflow || undefined}
+              >
+                {guidelineLineCount} / {MAX_GUIDELINE_LINES}
+                {guidelineOverflow
+                  ? isEnglish
+                    ? ' (first 12 kept)'
+                    : '（保存前 12 条）'
+                  : ''}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={savingGuidelines}
+                onClick={onSaveGuidelines}
+              >
+                {savingGuidelines
+                  ? isEnglish
+                    ? 'Saving…'
+                    : '保存中…'
+                  : isEnglish
+                    ? 'Save guidelines'
+                    : '保存指导'}
+              </Button>
+            </div>
           </div>
         ) : board.guidelines.length > 0 ? (
           <ul>

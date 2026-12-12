@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import { TextTooltip } from '@/shared/ui/TooltipPrimitives';
 import type { ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
@@ -5,12 +6,12 @@ import './CreationGenerateButton.css';
 
 interface CreationGenerateButtonProps {
   label: string;
+  shortcutHint?: string;
   ariaLabel: string;
   busy?: boolean;
   disabled?: boolean;
-  showLabel?: boolean;
   /**
-   * 合并进发送按钮的积分预估段（总积分），渲染在圆形发送键左侧。
+   * 按钮左侧显示本次预计消耗的总积分。
    * 整颗按钮仍是一个可点击动作；积分信息由 ariaLabel 承载。
    */
   creditEstimate?: ReactNode;
@@ -37,26 +38,27 @@ function GenerateSparkleIcon() {
 export function CreationGenerateButton({
   label,
   ariaLabel,
+  shortcutHint,
   busy = false,
   disabled = false,
-  showLabel = false,
   creditEstimate,
   className = '',
   surfaceClassName = '',
   onClick
 }: CreationGenerateButtonProps) {
   return (
-    <TextTooltip text={label}>
+    <TextTooltip text={!disabled && shortcutHint ? shortcutHint : label}>
       <button
         type="button"
-        className={`creation-generate-button${
-          showLabel ? ' is-labeled' : ''
-        }${creditEstimate ? ' has-estimate' : ''} ${className}`.trim()}
+        data-glass-host=""
+        className={`studio-action creation-generate-button${creditEstimate ? ' has-estimate' : ''} ${className}`.trim()}
         disabled={disabled}
         aria-busy={busy}
+        aria-keyshortcuts={shortcutHint ? 'Enter' : undefined}
         aria-label={ariaLabel}
         onClick={onClick}
       >
+        <ControlGlass />
         {creditEstimate ? (
           <span
             className="creation-generate-button-estimate"
@@ -74,10 +76,8 @@ export function CreationGenerateButton({
           ) : (
             <GenerateSparkleIcon />
           )}
-        </span>
-        {showLabel ? (
           <span className="creation-generate-button-label">{label}</span>
-        ) : null}
+        </span>
       </button>
     </TextTooltip>
   );

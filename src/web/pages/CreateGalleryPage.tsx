@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import {
   useCallback,
   useEffect,
@@ -118,7 +119,13 @@ type GalleryMasonryItem = {
   aspectRatio: string;
 };
 
-type AssetCategory = 'all' | 'images' | 'videos' | 'favorites';
+const assetCategories = [
+  { id: 'all', label: '全部' },
+  { id: 'images', label: '图片' },
+  { id: 'videos', label: '视频' },
+  { id: 'favorites', label: '收藏' }
+] as const;
+type AssetCategory = (typeof assetCategories)[number]['id'];
 
 function getLocalePrefix(pathname: string): '' | '/zh-CN' | '/en-US' {
   if (pathname.startsWith('/en-US')) return '/en-US';
@@ -448,6 +455,8 @@ export function CreateGalleryPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [query, setQuery] = useState('');
+  const allTabRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [modelFilter, setModelFilter] = useState('all');
   const [category, setCategory] = useState<AssetCategory>('all');
   const [error, setError] = useState('');
@@ -514,6 +523,8 @@ export function CreateGalleryPage() {
       ),
     [items, videoItems]
   );
+  const hasFilters = Boolean(query.trim()) || modelFilter !== 'all';
+  const moreAvailable = items.length < total || videoHasMore;
   const filteredAssets = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     return assets.filter((asset) => {
@@ -531,6 +542,13 @@ export function CreateGalleryPage() {
     () =>
       filteredAssets
         .filter((asset) => asset.kind === 'image')
+        .map((asset) => asset.item),
+    [filteredAssets]
+  );
+  const filteredVideos = useMemo(
+    () =>
+      filteredAssets
+        .filter((asset) => asset.kind === 'video')
         .map((asset) => asset.item),
     [filteredAssets]
   );
@@ -583,6 +601,28 @@ export function CreateGalleryPage() {
     [filtered, previewItem]
   );
   const canNavigatePreviewItems = previewItemIndex >= 0 && filtered.length > 1;
+  const previewVideoIndex = useMemo(
+    () =>
+      previewVideo
+        ? filteredVideos.findIndex(
+            (item) => item.generationId === previewVideo.generationId
+          )
+        : -1,
+    [filteredVideos, previewVideo]
+  );
+  const canNavigatePreviewVideos =
+    previewVideoIndex >= 0 && filteredVideos.length > 1;
+  const goToPreviewVideo = useCallback(
+    (direction: -1 | 1) => {
+      if (!canNavigatePreviewVideos) return;
+      const nextIndex =
+        (previewVideoIndex + direction + filteredVideos.length) %
+        filteredVideos.length;
+      const nextVideo = filteredVideos[nextIndex];
+      if (nextVideo) setPreviewVideo(nextVideo);
+    },
+    [canNavigatePreviewVideos, filteredVideos, previewVideoIndex]
+  );
   const previewRecipeAssets = useMemo(
     () =>
       previewItem
@@ -656,7 +696,7 @@ export function CreateGalleryPage() {
   useEffect(() => {
     if (!previewItem) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!canNavigatePreviewItems) return;
+      if (!canNavigatePreviewItems || lightboxItem) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         goToPreviewItem(-1);
@@ -667,7 +707,7 @@ export function CreateGalleryPage() {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [canNavigatePreviewItems, goToPreviewItem, previewItem]);
+  }, [canNavigatePreviewItems, goToPreviewItem, lightboxItem, previewItem]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -1134,42 +1174,54 @@ export function CreateGalleryPage() {
               role="tablist"
               aria-label="资产分类"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={category === 'all'}
-                onClick={() => setCategory('all')}
-              >
-                全部
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={category === 'images'}
-                onClick={() => setCategory('images')}
-              >
-                图片
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={category === 'videos'}
-                onClick={() => setCategory('videos')}
-              >
-                视频
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={category === 'favorites'}
-                onClick={() => setCategory('favorites')}
-              >
-                <Heart size={15} /> 收藏
-              </button>
+              {assetCategories.map(({ id, label }, index) => (
+                <button
+                  key={id}
+                  ref={id === 'all' ? allTabRef : undefined}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === id}
+                  tabIndex={category === id ? 0 : -1}
+                  data-glass-host={category === id ? '' : undefined}
+                  onKeyDown={(event) => {
+                    const count = assetCategories.length;
+                    let next;
+                    switch (event.key) {
+                      case 'ArrowRight':
+                        next = (index + 1) % count;
+                        break;
+                      case 'ArrowLeft':
+                        next = (index + count - 1) % count;
+                        break;
+                      case 'Home':
+                        next = 0;
+                        break;
+                      case 'End':
+                        next = count - 1;
+                        break;
+                      default:
+                        return;
+                    }
+                    event.preventDefault();
+                    const tabs =
+                      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                        '[role=tab]'
+                      );
+                    tabs?.[next]?.focus();
+                  }}
+                  onClick={() => setCategory(id)}
+                >
+                  {category === id && <ControlGlass />}
+                  {id === 'favorites' && <Heart size={15} aria-hidden="true" />}
+                  {label}
+                </button>
+              ))}
             </div>
             <Input
               className="create-gallery-search-input"
-              aria-label="搜索 prompt、模型或 provider"
+              ref={searchRef}
+              type="search"
+              aria-label="搜索提示词、模型或服务商"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="搜索资产库"
@@ -1211,6 +1263,7 @@ export function CreateGalleryPage() {
             </Button>
             <Button
               type="button"
+              underlay={<ControlGlass />}
               className="create-gallery-refresh-button"
               onClick={handleRefreshGallery}
               disabled={!isAuthenticated || loading || loadingMore}
@@ -1234,7 +1287,7 @@ export function CreateGalleryPage() {
             <EmptyMedia variant="icon">
               <Loader2 className="creator-spin-icon" />
             </EmptyMedia>
-            <EmptyDescription>正在加载资产库</EmptyDescription>
+            <EmptyDescription role="status">正在加载资产库</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : !isAuthenticated ? (
@@ -1246,19 +1299,86 @@ export function CreateGalleryPage() {
             <EmptyDescription>登录后查看你的生成资产</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button type="button" onClick={() => navigate('/login')}>
+            <Button
+              type="button"
+              underlay={<ControlGlass />}
+              onClick={() => navigate('/login')}
+            >
               登录
             </Button>
           </EmptyContent>
         </Empty>
-      ) : filteredAssets.length === 0 ? (
+      ) : filteredAssets.length === 0 &&
+        error ? null : filteredAssets.length === 0 ? (
         <Empty className="create-empty-state">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <GalleryHorizontalEnd />
             </EmptyMedia>
-            <EmptyDescription>暂无匹配资产</EmptyDescription>
+            <EmptyDescription role="status">
+              {hasFilters
+                ? moreAvailable
+                  ? '已加载的作品中没有匹配结果'
+                  : '没有符合筛选条件的作品'
+                : category === 'favorites'
+                  ? '收藏的图片和视频会显示在这里'
+                  : category === 'videos'
+                    ? '还没有生成过视频'
+                    : category === 'images'
+                      ? '还没有生成过图片'
+                      : '还没有生成过作品'}
+            </EmptyDescription>
           </EmptyHeader>
+          <EmptyContent>
+            {hasFilters ? (
+              <>
+                <Button
+                  type="button"
+                  underlay={<ControlGlass />}
+                  onClick={() => {
+                    setQuery('');
+                    setModelFilter('all');
+                    searchRef.current?.focus();
+                  }}
+                >
+                  清除筛选
+                </Button>
+                {moreAvailable && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={loadingMore}
+                    onClick={() => void loadMore()}
+                  >
+                    {loadingMore ? '正在加载…' : '加载更多作品'}
+                  </Button>
+                )}
+              </>
+            ) : category === 'favorites' ? (
+              <Button
+                type="button"
+                underlay={<ControlGlass />}
+                onClick={() => {
+                  setCategory('all');
+                  allTabRef.current?.focus();
+                }}
+              >
+                查看全部作品
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                underlay={<ControlGlass />}
+                onClick={() =>
+                  navigate(
+                    localePrefix + (category === 'videos' ? '/video' : '/image')
+                  )
+                }
+              >
+                {category === 'videos' ? '创作视频' : '创作图片'}
+              </Button>
+            )}
+          </EmptyContent>
         </Empty>
       ) : (
         <section
@@ -1467,7 +1587,7 @@ export function CreateGalleryPage() {
       )}
       {isAuthenticated && !loading && filteredAssets.length > 0 && (
         <>
-          {items.length < total || videoHasMore ? (
+          {moreAvailable ? (
             <Button
               ref={loadMoreSentinelRef}
               type="button"
@@ -1621,6 +1741,11 @@ export function CreateGalleryPage() {
           }
           onFavorite={() => void toggleVideoFavorite(previewVideo)}
           favoriteLoading={favoriteLoadingIds.has(previewVideo.generationId)}
+          canNavigate={canNavigatePreviewVideos}
+          currentIndex={previewVideoIndex}
+          totalCount={filteredVideos.length}
+          onPrevious={() => goToPreviewVideo(-1)}
+          onNext={() => goToPreviewVideo(1)}
           onClose={() => setPreviewVideo(null)}
         />
       ) : null}
@@ -1640,7 +1765,18 @@ export function CreateGalleryPage() {
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="creator-preview-head">
-              <span>图片资产预览</span>
+              <span className="creator-preview-title-group">
+                <span>图片资产预览</span>
+                {canNavigatePreviewItems ? (
+                  <small
+                    className="creator-preview-position"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    {previewItemIndex + 1} / {filtered.length}
+                  </small>
+                ) : null}
+              </span>
               <div className="creator-preview-head-actions">
                 <div className="creator-preview-actions creator-preview-head-action-row">
                   <Button
@@ -1685,6 +1821,7 @@ export function CreateGalleryPage() {
                     type="button"
                     variant="outline"
                     className="creator-preview-reedit"
+                    underlay={<ControlGlass />}
                     onClick={() =>
                       navigate(`${localePrefix}/image`, {
                         state: getGalleryReeditState(previewItem)

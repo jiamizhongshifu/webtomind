@@ -1,3 +1,6 @@
+import { RatioOption } from '../create-workspace/RatioOption';
+import { ControlGlass } from '../create-workspace/ControlGlass';
+import { submitPromptOnEnter } from '../create-workspace/promptSubmit';
 import { TextTooltip } from '@/shared/ui/TooltipPrimitives';
 import { isGptImage25FamilyModel } from '@/shared/tuzi-image-models';
 import { useOverlayBehavior } from '@/shared/ui/useOverlayBehavior';
@@ -259,7 +262,6 @@ export function ImageStudioComposer({
     useState(false);
   /** 技能浮窗两步流程：先选 skill（pick），再选写真模式（modes） */
   const [skillPickStep, setSkillPickStep] = useState<'pick' | 'modes'>('pick');
-  const [submitFeedbackActive, setSubmitFeedbackActive] = useState(false);
   const [anchor, setAnchor] = useState({ left: 24, bottom: 120 });
   const triggerRef = useRef<HTMLElement | null>(null);
   const panelRef = useOverlayBehavior<HTMLDivElement>({
@@ -279,7 +281,6 @@ export function ImageStudioComposer({
     if (selectedReferenceCount > 0 || prompt.trim()) return;
     textareaRef.current?.focus({ preventScroll: true });
   }, [conditioningMode, firstCreationMode, prompt, selectedReferenceCount]);
-  const submitFeedbackTimerRef = useRef<number | null>(null);
   const currentModel =
     models.find((model) => model.value === settings.model) || models[0];
 
@@ -315,10 +316,11 @@ export function ImageStudioComposer({
     currentModel,
     selectedRatio
   );
-  const selectableResolutionOptions =
-    isGptImage25FamilyModel(currentModel?.value)
-      ? imageResolutionOptions
-      : availableResolutionOptions;
+  const selectableResolutionOptions = isGptImage25FamilyModel(
+    currentModel?.value
+  )
+    ? imageResolutionOptions
+    : availableResolutionOptions;
   const selectedResolution = getImageResolutionForImageSize(settings.imageSize);
   const activeMoodboardThumbnail =
     activeMoodboard?.coverImageUrl || activeMoodboard?.items?.[0]?.imageUrl;
@@ -345,7 +347,12 @@ export function ImageStudioComposer({
   const activeSelectedIds = activeSlot
     ? getSelectedAssetIds(selection, activeSlot.id)
     : [];
-  const isProcessing = generating || submitFeedbackActive;
+  const uploading = uploadingReferenceItems.length > 0;
+  const isProcessing = generating || uploading;
+  const cannotSubmit =
+    generationDisabled ||
+    uploading ||
+    (skillActive ? skillGenerating || !prompt.trim() : generating);
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -368,25 +375,10 @@ export function ImageStudioComposer({
     return () => window.removeEventListener('resize', resizeTextarea);
   }, [prompt, promptPreviewActive]);
 
-  useEffect(() => {
-    return () => {
-      if (submitFeedbackTimerRef.current) {
-        window.clearTimeout(submitFeedbackTimerRef.current);
-      }
-    };
-  }, []);
-
   const handleGenerate = () => {
-    if (isProcessing || generationDisabled) return;
-    setSubmitFeedbackActive(true);
-    if (submitFeedbackTimerRef.current) {
-      window.clearTimeout(submitFeedbackTimerRef.current);
-    }
-    submitFeedbackTimerRef.current = window.setTimeout(() => {
-      setSubmitFeedbackActive(false);
-      submitFeedbackTimerRef.current = null;
-    }, 720);
-    void onGenerate();
+    if (cannotSubmit) return;
+    if (skillActive) void onSkillGenerate?.();
+    else void onGenerate();
   };
 
   const openFromTrigger = (tool: StudioTool, element: HTMLElement) => {
@@ -454,6 +446,7 @@ export function ImageStudioComposer({
         key={tool}
         type="button"
         className="image-studio-tool-trigger"
+        data-glass-host={active || openTool === tool ? '' : undefined}
         data-studio-tool={tool}
         data-active={active ? 'true' : 'false'}
         aria-label={TOOL_LABELS[tool]}
@@ -469,6 +462,7 @@ export function ImageStudioComposer({
           else setOpenTool(null);
         }}
       >
+        {(active || openTool === tool) && <ControlGlass />}
         {icon}
         <span>{value || TOOL_LABELS[tool]}</span>
         {badge}
@@ -853,11 +847,12 @@ export function ImageStudioComposer({
         {openTool === 'ratio' && (
           <div className="image-studio-ratio-grid">
             {availableAspectRatioOptions.map((option) => (
-              <button
+              <RatioOption
                 key={option.value}
-                type="button"
-                data-active={selectedRatio === option.value ? 'true' : 'false'}
-                onClick={() => {
+                value={option.value}
+                label={option.label}
+                selected={selectedRatio === option.value}
+                onSelect={() => {
                   onSettingsChange((current) => {
                     // 从 Auto 切换到具体比例时，回到应用常用的 2K 分辨率，
                     // 而不是按 auto 尺寸误落到 1K。
@@ -886,12 +881,7 @@ export function ImageStudioComposer({
                   setOpenTool(null);
                   setPinnedTool(null);
                 }}
-              >
-                <span
-                  style={{ aspectRatio: option.value.replace(':', ' / ') }}
-                />
-                {option.label}
-              </button>
+              />
             ))}
           </div>
         )}
@@ -911,6 +901,9 @@ export function ImageStudioComposer({
                     selectedResolution === option.value ? 'true' : 'false'
                   }
                   aria-pressed={selectedResolution === option.value}
+                  data-initial-focus={
+                    selectedResolution === option.value || undefined
+                  }
                   aria-label={`分辨率 ${option.label}`}
                   onClick={() => {
                     onSettingsChange((current) => {
@@ -920,17 +913,18 @@ export function ImageStudioComposer({
                         current.aspectRatio === 'auto'
                           ? '1:1'
                           : current.aspectRatio;
-                      const imageSize =
-                        isGptImage25FamilyModel(currentModel?.value)
-                          ? getImageSizeForAspectRatioAndResolution(
-                              aspectRatio,
-                              option.value
-                            )
-                          : getImageSizeForModelAspectRatioAndResolution(
-                              currentModel,
-                              aspectRatio,
-                              option.value
-                            );
+                      const imageSize = isGptImage25FamilyModel(
+                        currentModel?.value
+                      )
+                        ? getImageSizeForAspectRatioAndResolution(
+                            aspectRatio,
+                            option.value
+                          )
+                        : getImageSizeForModelAspectRatioAndResolution(
+                            currentModel,
+                            aspectRatio,
+                            option.value
+                          );
                       return {
                         ...current,
                         aspectRatio,
@@ -965,6 +959,9 @@ export function ImageStudioComposer({
                       settings.imageCount === count ? 'true' : 'false'
                     }
                     aria-pressed={settings.imageCount === count}
+                    data-initial-focus={
+                      settings.imageCount === count || undefined
+                    }
                     aria-label={`生成 ${count} 张${
                       memberOnly ? '（会员专属）' : ''
                     }`}
@@ -1193,18 +1190,7 @@ export function ImageStudioComposer({
         aria-label="图像提示词"
         spellCheck
         onChange={(event) => onPromptChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.shiftKey) return;
-          if (event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          if (skillActive) {
-            if (skillGenerating) return;
-            void onSkillGenerate?.();
-            return;
-          }
-          if (generating || generationDisabled) return;
-          void onGenerate();
-        }}
+        onKeyDown={(event) => submitPromptOnEnter(event, handleGenerate)}
         onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
           const imageFiles = getClipboardImageFiles(event.clipboardData);
           if (imageFiles.length === 0) return;
@@ -1310,8 +1296,8 @@ export function ImageStudioComposer({
             <button
               type="button"
               className="image-studio-generate is-skill-mode"
-              disabled={skillGenerating || generationDisabled || !prompt.trim()}
-              onClick={onSkillGenerate}
+              disabled={cannotSubmit}
+              onClick={handleGenerate}
             >
               <Wand2 aria-hidden size={16} />
               <span>{skillGenerating ? '处理中…' : skillSubmitLabel}</span>
@@ -1321,14 +1307,16 @@ export function ImageStudioComposer({
               className="image-studio-generate"
               surfaceClassName="image-studio-generate-surface"
               label={
-                isProcessing
-                  ? '处理中'
-                  : firstCreationMode
-                    ? '生成第一张'
-                    : '生成'
+                uploading
+                  ? '上传中'
+                  : isProcessing
+                    ? '处理中'
+                    : firstCreationMode
+                      ? '生成第一张'
+                      : '生成'
               }
-              showLabel={firstCreationMode}
-              disabled={isProcessing || generationDisabled}
+              shortcutHint="Enter 生成 · Shift + Enter 换行"
+              disabled={cannotSubmit}
               busy={isProcessing}
               creditEstimate={
                 <CreationCreditEstimate
@@ -1338,24 +1326,35 @@ export function ImageStudioComposer({
                 />
               }
               ariaLabel={
-                isProcessing
-                  ? '正在处理生成请求'
-                  : estimatedCost === estimatedUnitCost
-                    ? `生成，预计每张消耗 ${estimatedUnitCost} 积分`
-                    : `生成，预计每张消耗 ${estimatedUnitCost} 积分，本次共 ${estimatedCost} 积分`
+                uploading
+                  ? '参考图上传中'
+                  : isProcessing
+                    ? '正在处理生成请求'
+                    : estimatedCost === estimatedUnitCost
+                      ? `生成，预计每张消耗 ${estimatedUnitCost} 积分`
+                      : `生成，预计每张消耗 ${estimatedUnitCost} 积分，本次共 ${estimatedCost} 积分`
               }
               onClick={handleGenerate}
             />
           )}
         </div>
       </div>
-      {!skillActive && firstCreationMode && !error && !statusText ? (
+      {uploading && !error && (
+        <small role="status" className="is-status">
+          参考图上传完成后即可生成
+        </small>
+      )}
+      {!uploading &&
+      !skillActive &&
+      firstCreationMode &&
+      !error &&
+      !statusText ? (
         <small className="is-guidance" role="note">
           免费版每日 {FREE_DAILY_CREDITS} 积分 · 最多生成{' '}
           {FREE_DAILY_IMAGE_GENERATION_LIMIT} 次
         </small>
       ) : null}
-      {(error || statusText) && (
+      {(error || (!uploading && statusText)) && (
         <small
           className={error ? 'is-error' : 'is-status'}
           role={error ? 'alert' : 'status'}

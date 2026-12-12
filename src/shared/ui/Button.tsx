@@ -17,6 +17,7 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  underlay?: ReactNode;
   leadingIcon?: ReactNode;
   trailingIcon?: ReactNode;
   isLoading?: boolean;
@@ -28,10 +29,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     {
       variant = 'primary',
       size = 'md',
+      underlay,
       leadingIcon,
       trailingIcon,
       isLoading = false,
-      ripple = true,
+      ripple = !underlay,
       className,
       children,
       disabled,
@@ -53,6 +55,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <TextTooltip text={props.title}>
         <button
           ref={ref}
+          data-glass-host={underlay ? '' : undefined}
           type={type}
           className={clsx(
             'ui-button',
@@ -68,6 +71,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           {...props}
           title={undefined}
         >
+          {underlay}
           {leadingIcon ? (
             <span className="ui-button__icon" aria-hidden="true">
               {leadingIcon}

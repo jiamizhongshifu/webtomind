@@ -5,6 +5,8 @@ import {
   Check,
   Copy,
   Images,
+  RefreshCw,
+  RotateCcw,
   Share2,
   Trash2,
   Upload,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   Button,
+  EmptyState,
   FeedbackMessage,
   IconButton,
   Input,
@@ -36,8 +39,10 @@ import {
 import {
   MOODBOARD_MAX_ITEMS,
   type MoodboardVisibility,
-  type VisualMoodboard
+  type VisualMoodboard,
+  type VisualMoodboardItem
 } from '@/shared/create-workspace-v2';
+import { ControlGlass } from '../components/create-workspace/ControlGlass';
 import { CreateWorkspaceShell } from '../components/create-workspace/CreateWorkspaceShell';
 import { useAuthModal } from '../components/AuthModal';
 import { useAuth } from '../contexts/AuthContext';
@@ -85,6 +90,10 @@ export function CreateMoodboardDetailPage() {
   const [sourceQuery, setSourceQuery] = useState('');
   const [sourceImages, setSourceImages] = useState<DiscoveryImage[]>([]);
   const [sourceLoading, setSourceLoading] = useState(false);
+  const [sourceError, setSourceError] = useState('');
+  const [boardLoadNonce, setBoardLoadNonce] = useState(0);
+  const [lastRemovedItem, setLastRemovedItem] =
+    useState<VisualMoodboardItem | null>(null);
   const [suggestionsInitialized, setSuggestionsInitialized] = useState(false);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const boardItems = board?.items || [];
@@ -100,6 +109,7 @@ export function CreateMoodboardDetailPage() {
 
   useEffect(() => {
     setBusy('loading');
+    setError('');
     const fallback = getCreateWorkspaceMoodboardFallback(id);
     if (fallback) {
       replaceBoard(fallback);
@@ -129,7 +139,7 @@ export function CreateMoodboardDetailPage() {
         );
       })
       .finally(() => setBusy(''));
-  }, [id, isEnglish]);
+  }, [boardLoadNonce, id, isEnglish]);
 
   useEffect(() => {
     const target = headerActionsRef.current;
@@ -204,7 +214,7 @@ export function CreateMoodboardDetailPage() {
   const loadSourceImages = useCallback(
     async (query: string) => {
       setSourceLoading(true);
-      setError('');
+      setSourceError('');
       try {
         const result = await searchVisualDiscovery(
           query,
@@ -220,13 +230,14 @@ export function CreateMoodboardDetailPage() {
             withCreateWorkspaceDiscoveryFallback(null, query).images
           );
         } else {
-          setError(
+          const message =
             sourceError instanceof Error
               ? sourceError.message
               : isEnglish
                 ? 'Failed to load visual assets.'
-                : '素材加载失败'
-          );
+                : '素材加载失败';
+          setSourceError(message);
+          setError(message);
         }
       } finally {
         setSourceLoading(false);
@@ -363,12 +374,49 @@ export function CreateMoodboardDetailPage() {
 
   const removeItem = async (itemId: string) => {
     if (!board) return;
+    const target = boardItems.find((item) => item.id === itemId) || null;
     setBusy(`delete:${itemId}`);
+    setError('');
     try {
       replaceBoard(await removeMoodboardItem(board.id, itemId));
       if (previewItemId === itemId) setPreviewItemId(null);
+      if (target) {
+        setLastRemovedItem(target);
+        setNotice(isEnglish ? 'Reference removed' : '已移除参考图');
+      }
     } catch (removeError) {
       setError(removeError instanceof Error ? removeError.message : '删除失败');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const undoRemoveItem = async () => {
+    if (!board || !lastRemovedItem || busy) return;
+    setBusy('restoring-item');
+    setError('');
+    try {
+      const restored = await addMoodboardItems(board.id, [
+        {
+          source: lastRemovedItem.source,
+          imageUrl: lastRemovedItem.imageUrl,
+          title: lastRemovedItem.title,
+          prompt: lastRemovedItem.prompt,
+          promptCaseId: lastRemovedItem.promptCaseId,
+          imageGenerationId: lastRemovedItem.imageGenerationId
+        }
+      ]);
+      replaceBoard(restored);
+      setLastRemovedItem(null);
+      setNotice(isEnglish ? 'Reference restored' : '已恢复参考图');
+    } catch (restoreError) {
+      setError(
+        restoreError instanceof Error
+          ? restoreError.message
+          : isEnglish
+            ? 'Failed to restore reference.'
+            : '恢复参考图失败'
+      );
     } finally {
       setBusy('');
     }
@@ -425,7 +473,23 @@ export function CreateMoodboardDetailPage() {
         ) : null}
         {notice ? (
           <FeedbackMessage className="moodboard-detail-notice" tone="neutral">
-            <Check /> {notice}
+            <span className="moodboard-detail-notice-row">
+              <span>
+                <Check /> {notice}
+              </span>
+              {lastRemovedItem ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  leadingIcon={<RotateCcw />}
+                  disabled={Boolean(busy)}
+                  onClick={() => void undoRemoveItem()}
+                >
+                  {isEnglish ? 'Undo' : '撤销移除'}
+                </Button>
+              ) : null}
+            </span>
           </FeedbackMessage>
         ) : null}
         {board ? (
@@ -534,6 +598,8 @@ export function CreateMoodboardDetailPage() {
                 <Button
                   variant="primary"
                   size="sm"
+                  className="studio-action"
+                  underlay={<ControlGlass />}
                   leadingIcon={<Wand2 />}
                   disabled={busy === 'preparing-generation'}
                   onClick={() => void handleGenerateWithMoodboard()}
@@ -660,39 +726,83 @@ export function CreateMoodboardDetailPage() {
                   </div>
                 ) : null}
               </header>
-              <VisualMasonry
-                className="moodboard-canvas"
-                aria-label={isEnglish ? 'Moodboard references' : '情绪板参考图'}
-              >
-                {boardItems.map((item) => (
-                  <article key={item.id} className="moodboard-item-card">
-                    <button
-                      type="button"
-                      className="moodboard-item-preview"
-                      aria-label={`${isEnglish ? 'Preview' : '预览'}：${item.title || (isEnglish ? 'reference image' : '参考图')}`}
-                      onClick={() => setPreviewItemId(item.id)}
-                    >
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title || ''}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </button>
-                    {board.isOwner ? (
-                      <IconButton
-                        className="moodboard-item-remove"
-                        label={isEnglish ? 'Remove reference' : '移除参考图'}
-                        variant="media"
-                        size="sm"
-                        icon={<Trash2 />}
-                        disabled={busy === `delete:${item.id}`}
-                        onClick={() => void removeItem(item.id)}
-                      />
-                    ) : null}
-                  </article>
-                ))}
-              </VisualMasonry>
+              {boardItems.length > 0 ? (
+                <VisualMasonry
+                  className="moodboard-canvas"
+                  aria-label={isEnglish ? 'Moodboard references' : '情绪板参考图'}
+                >
+                  {boardItems.map((item) => (
+                    <article key={item.id} className="moodboard-item-card">
+                      <button
+                        type="button"
+                        className="moodboard-item-preview"
+                        aria-label={`${isEnglish ? 'Preview' : '预览'}：${item.title || (isEnglish ? 'reference image' : '参考图')}`}
+                        onClick={() => setPreviewItemId(item.id)}
+                      >
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title || ''}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </button>
+                      {board.isOwner ? (
+                        <IconButton
+                          className="moodboard-item-remove"
+                          label={isEnglish ? 'Remove reference' : '移除参考图'}
+                          variant="media"
+                          size="sm"
+                          icon={<Trash2 />}
+                          disabled={busy === `delete:${item.id}`}
+                          onClick={() => void removeItem(item.id)}
+                        />
+                      ) : null}
+                    </article>
+                  ))}
+                </VisualMasonry>
+              ) : (
+                <EmptyState
+                  title={
+                    isEnglish ? 'No references in this moodboard' : '这个情绪板还没有参考图'
+                  }
+                  description={
+                    board.isOwner
+                      ? isEnglish
+                        ? 'Upload local images or pick from your library. Add at least 4 images to analyze the visual style.'
+                        : '上传本地图片或从图库挑选，集齐 4 张后即可提取统一的风格语言。'
+                      : isEnglish
+                        ? 'This moodboard has no visible references yet.'
+                        : '这个情绪板目前没有可展示的参考图。'
+                  }
+                  icon={<Images />}
+                  action={
+                    board.isOwner ? (
+                      <div className="moodboard-empty-actions">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          leadingIcon={<Images />}
+                          onClick={() => setSourcePickerOpen(true)}
+                        >
+                          {isEnglish ? 'Choose from library' : '从图库添加'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          className="studio-action"
+                          underlay={<ControlGlass />}
+                          leadingIcon={<Upload />}
+                          onClick={() => uploadRef.current?.click()}
+                        >
+                          {isEnglish ? 'Add images' : '上传参考图'}
+                        </Button>
+                      </div>
+                    ) : undefined
+                  }
+                />
+              )}
               <input
                 ref={uploadRef}
                 type="file"
@@ -708,6 +818,7 @@ export function CreateMoodboardDetailPage() {
               query={sourceQuery}
               isEnglish={isEnglish}
               loading={sourceLoading}
+              error={sourceError}
               busy={busy}
               onQueryChange={setSourceQuery}
               onSearch={() => void loadSourceImages(sourceQuery)}
@@ -716,9 +827,41 @@ export function CreateMoodboardDetailPage() {
             />
           </main>
         ) : (
-          <FeedbackMessage tone="error">
-            {isEnglish ? 'Moodboard not found.' : '情绪板不存在或无权访问。'}
-          </FeedbackMessage>
+          <EmptyState
+            title={
+              isEnglish ? 'Moodboard unavailable' : '无法打开这个情绪板'
+            }
+            description={
+              error ||
+              (isEnglish
+                ? 'This moodboard could not be loaded or you do not have access.'
+                : '情绪板不存在、无权访问，或当前网络波动导致加载失败。')
+            }
+            icon={<Images />}
+            action={
+              <div className="moodboard-empty-actions">
+                {isPersistedMoodboardId(id) ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    leadingIcon={<RefreshCw />}
+                    onClick={() => setBoardLoadNonce((value) => value + 1)}
+                  >
+                    {isEnglish ? 'Retry' : '重新加载'}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => navigate(`${prefix}/moodboards`)}
+                >
+                  {isEnglish ? 'Back to moodboards' : '返回情绪板列表'}
+                </Button>
+              </div>
+            }
+          />
         )}
       </div>
       {boardItems.length && previewItemId ? (
@@ -744,9 +887,11 @@ export function CreateMoodboardDetailPage() {
         query={sourceQuery}
         isEnglish={isEnglish}
         loading={sourceLoading}
+        error={sourceError}
         busyImageId={busy.startsWith('source:') ? busy.slice(7) : ''}
         onQueryChange={setSourceQuery}
         onSearch={() => void loadSourceImages(sourceQuery)}
+        onRetry={() => void loadSourceImages(sourceQuery)}
         onSelect={(image) => void addSourceImage(image)}
         onClose={() => setSourcePickerOpen(false)}
       />

@@ -15,6 +15,18 @@ describe('ImageStudioComposer keyboard shortcuts', () => {
     expect(output.textContent).toContain('generate');
   });
 
+  it.each([{ repeat: true }, { isComposing: true }])(
+    'ignores held keys and input method confirmation (%o)',
+    (keyboardState) => {
+      render(<ImageStudioComposerHarnessPage />);
+      fireEvent.keyDown(screen.getByLabelText('图像提示词'), {
+        key: 'Enter',
+        ...keyboardState
+      });
+      expect(screen.getByText(/characters/)).not.toHaveTextContent('generate');
+    }
+  );
+
   it('does not send on Shift+Enter', () => {
     render(<ImageStudioComposerHarnessPage />);
     const textarea = screen.getByLabelText('图像提示词') as HTMLTextAreaElement;

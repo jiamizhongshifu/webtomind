@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -94,7 +95,8 @@ export function WorkspaceHeroCarousel({
                   <span className="create-v2-hero-description">
                     {slide.description}
                   </span>
-                  <span className="create-v2-hero-cta">
+                  <span className="create-v2-hero-cta" data-glass-host="">
+                    <ControlGlass clear />
                     {slide.cta}
                     <ArrowUpRight aria-hidden="true" />
                   </span>

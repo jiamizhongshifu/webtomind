@@ -60,4 +60,26 @@ describe('ReferralInviteDialog', () => {
       /\.referral-invite-dialog\.ui-dialog\s*\{[^}]*background:\s*#11110f;/
     );
   });
+
+  it('offers an inline retry action when loading the referral link fails', async () => {
+    getReferralInviteInfo
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({
+        referralCode: 'WTMRETRY',
+        activationRewardCredits: 100,
+        subscriptionRewardCredits: 1000
+      });
+
+    render(<ReferralInviteDialog open isEnglish={false} onClose={vi.fn()} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法加载');
+    const retryButton = screen.getByRole('button', { name: '重新加载' });
+    retryButton.click();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('http://localhost:3000/?ref=WTMRETRY')
+      ).toBeInTheDocument();
+    });
+  });
 });

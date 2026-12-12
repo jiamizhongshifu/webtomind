@@ -184,6 +184,19 @@
   line-height: 1.45;
 }
 
+.referral-invite-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.referral-invite-link-row output {
+  cursor: text;
+  user-select: all;
+}
+
 .dark .referral-invite-dialog.ui-dialog {
   --referral-invite-control: rgba(255, 247, 235, 0.075);
   --referral-invite-error: #ffab96;

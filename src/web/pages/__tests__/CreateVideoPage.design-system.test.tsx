@@ -62,7 +62,7 @@ describe('CreateVideoPage studio composer contracts', () => {
     expect(pageSource).not.toContain('create-video-composer');
   });
 
-  it('shares an icon-only image and video creation action', () => {
+  it('shares a labeled image and video creation action', () => {
     expect(composerSource).toContain('<CreationGenerateButton');
     expect(imageComposerSource).toContain('<CreationGenerateButton');
     expect(composerSource).not.toContain('estimatedCostLabel=');

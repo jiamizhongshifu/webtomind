@@ -110,14 +110,18 @@ export function ImageStudioComposerHarnessPage() {
           setLastAction('recipe-applied');
           return true;
         }}
-        referenceUploadItems={[
-          {
-            clientId: 'harness-upload',
-            fileName: 'uploading-reference.webp',
-            previewUrl: '',
-            status: 'uploading'
-          }
-        ]}
+        referenceUploadItems={
+          searchParams.get('state') === 'uploading'
+            ? [
+                {
+                  clientId: 'harness-upload',
+                  fileName: 'uploading-reference.webp',
+                  previewUrl: '',
+                  status: 'uploading'
+                }
+              ]
+            : []
+        }
         referenceMentions={[
           {
             id: 'reference-one',

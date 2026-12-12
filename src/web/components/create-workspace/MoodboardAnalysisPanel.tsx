@@ -5,6 +5,7 @@ import {
   type MoodboardVisibility,
   type VisualMoodboard
 } from '@/shared/create-workspace-v2';
+import { ControlGlass } from './ControlGlass';
 
 interface MoodboardAnalysisPanelProps {
   board: VisualMoodboard;
@@ -36,8 +37,11 @@ export function MoodboardAnalysisPanel({
   const locale = isEnglish ? 'en-US' : 'zh-CN';
   const analysisPending =
     busy === 'analyzing' || board.analysisStatus === 'analyzing';
-  const canAnalyze =
-    board.itemCount >= MOODBOARD_MIN_ANALYSIS_ITEMS && !analysisPending;
+  const remainingForAnalysis = Math.max(
+    0,
+    MOODBOARD_MIN_ANALYSIS_ITEMS - board.itemCount
+  );
+  const canAnalyze = remainingForAnalysis === 0 && !analysisPending;
 
   return (
     <aside className="moodboard-analysis-panel" aria-live="polite">
@@ -94,32 +98,43 @@ export function MoodboardAnalysisPanel({
       ) : null}
 
       {board.isOwner ? (
-        <Button
-          variant="secondary"
-          leadingIcon={
-            board.analysisStatus === 'stale' ||
-            board.analysisStatus === 'failed' ? (
-              <RefreshCw />
-            ) : (
-              <Sparkles />
-            )
-          }
-          disabled={!canAnalyze}
-          onClick={onAnalyze}
-        >
-          {analysisPending
-            ? isEnglish
-              ? 'Analyzing…'
-              : '分析中…'
-            : board.analysisStatus === 'stale' ||
-                board.analysisStatus === 'failed'
+        <>
+          <Button
+            variant={canAnalyze ? 'primary' : 'secondary'}
+            className={canAnalyze ? 'studio-action' : undefined}
+            underlay={canAnalyze ? <ControlGlass /> : undefined}
+            leadingIcon={
+              board.analysisStatus === 'stale' ||
+              board.analysisStatus === 'failed' ? (
+                <RefreshCw />
+              ) : (
+                <Sparkles />
+              )
+            }
+            disabled={!canAnalyze}
+            onClick={onAnalyze}
+          >
+            {analysisPending
               ? isEnglish
-                ? 'Reanalyze'
-                : '重新分析'
-              : isEnglish
-                ? 'Analyze moodboard'
-                : '分析情绪板'}
-        </Button>
+                ? 'Analyzing…'
+                : '分析中…'
+              : board.analysisStatus === 'stale' ||
+                  board.analysisStatus === 'failed'
+                ? isEnglish
+                  ? 'Reanalyze'
+                  : '重新分析'
+                : isEnglish
+                  ? 'Analyze moodboard'
+                  : '分析情绪板'}
+          </Button>
+          {remainingForAnalysis > 0 ? (
+            <p className="moodboard-analysis-requirement">
+              {isEnglish
+                ? `${board.itemCount} / ${MOODBOARD_MIN_ANALYSIS_ITEMS} references · add ${remainingForAnalysis} more to analyze`
+                : `已添加 ${board.itemCount} / ${MOODBOARD_MIN_ANALYSIS_ITEMS} 张，再添加 ${remainingForAnalysis} 张即可分析`}
+            </p>
+          ) : null}
+        </>
       ) : null}
 
       {board.isOwner ? (

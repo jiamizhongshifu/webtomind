@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import {
   type ChangeEvent,
   type CSSProperties,
@@ -1403,6 +1404,7 @@ export function CreateHomePage() {
                 <BeamCta tone="warm">
                   <Button
                     type="button"
+                    underlay={<ControlGlass />}
                     className="create-home-primary-cta"
                     leadingIcon={<Sparkles />}
                     onClick={startCreate}
@@ -1415,6 +1417,7 @@ export function CreateHomePage() {
               ) : (
                 <Button
                   type="button"
+                  underlay={<ControlGlass />}
                   className="create-home-primary-cta"
                   leadingIcon={<Sparkles />}
                   onClick={startCreate}

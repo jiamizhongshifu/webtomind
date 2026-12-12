@@ -184,4 +184,50 @@ describe('CharacterReferencePickerModal', () => {
     expect(screen.queryByText('Soft Elf Girl')).not.toBeInTheDocument();
     expect(screen.queryByText('Saved Hero')).not.toBeInTheDocument();
   });
+
+  it('distinguishes empty search results and retries failed character loads inline', async () => {
+    listImageCharactersMock
+      .mockRejectedValueOnce(new Error('Network offline'))
+      .mockResolvedValueOnce([
+        {
+          id: 'user-character-2',
+          name: 'Recovered Hero',
+          description: 'Back online',
+          referenceImageIds: ['reference-user-2'],
+          references: []
+        }
+      ]);
+
+    render(
+      <CharacterReferencePickerModal
+        isAuthenticated
+        selectedCharacterIds={[]}
+        onSelectedCharacterIdsChange={vi.fn()}
+        onSelectedCharactersChange={vi.fn()}
+        onSelectedReferenceIdsChange={vi.fn()}
+        onRequireLogin={vi.fn()}
+        setError={vi.fn()}
+        setStatusText={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByPlaceholderText('Search');
+    fireEvent.change(searchInput, { target: { value: 'no-such-character' } });
+    const clearButtons = screen.getAllByRole('button', {
+      name: /upload\.clearSearch|清除搜索/i
+    });
+    expect(clearButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(clearButtons[1]);
+    expect(searchInput).toHaveValue('');
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Mine/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Network offline'
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /preview\.retryLoad|重新加载/i })
+    );
+    expect(await screen.findByText('Recovered Hero')).toBeInTheDocument();
+  });
 });

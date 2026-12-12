@@ -1,3 +1,4 @@
+import { usePromptDraft } from '../components/create-workspace/usePromptDraft';
 import { useEffect, useState } from 'react';
 import { VideoStudioComposer } from '../components/video-create/VideoStudioComposer';
 import '../styles/image-create.css';
@@ -32,7 +33,7 @@ export function VideoStudioComposerHarnessPage() {
     Number(searchParams.get('rate')) || 20
   );
   const model = getSeedanceVideoModelConfig('seedance-2-0-fast');
-  const [prompt, setPrompt] = useState(
+  const { prompt, setPrompt, replacePrompt, undoReplacement } = usePromptDraft(
     '一位创作者站在机舱窗边，镜头保持固定，晨光从侧面掠过她的脸。'
   );
   const [referenceImageUrls, setReferenceImageUrls] = useState([
@@ -97,7 +98,7 @@ export function VideoStudioComposerHarnessPage() {
         referenceImageUrls={referenceImageUrls}
         referenceVideoUrls={[]}
         referenceAudioUrls={[]}
-        referenceUploading="video"
+        referenceUploading={harnessState === 'uploading' ? 'video' : null}
         onOpenReferenceGallery={() => undefined}
         onOpenReferenceUpload={() => undefined}
         onPasteReferenceImages={(files) =>
@@ -152,7 +153,7 @@ export function VideoStudioComposerHarnessPage() {
         onOptimizePrompt={() => {
           setOptimizing(true);
           window.setTimeout(() => {
-            setPrompt((current) => `${current.trim()}\n保持主体和光线连续。`);
+            replacePrompt(`${prompt.trim()}\n保持主体和光线连续。`);
             setStatus('提示词优化完成。');
             setOptimizing(false);
           }, 500);
@@ -167,7 +168,17 @@ export function VideoStudioComposerHarnessPage() {
         authLoading={false}
         error={errorMessage || undefined}
         status={errorMessage ? '' : status}
-        onRandomPrompt={() => setPrompt('固定机位，产品缓慢旋转。')}
+        onRandomPrompt={() => {
+          replacePrompt('固定机位，产品缓慢旋转。');
+          setStatus('');
+        }}
+        onUndoPrompt={
+          undoReplacement &&
+          (() => {
+            undoReplacement();
+            setStatus('');
+          })
+        }
         onGenerate={() => setStatus('已点击生成。')}
         onLogin={() => undefined}
       />

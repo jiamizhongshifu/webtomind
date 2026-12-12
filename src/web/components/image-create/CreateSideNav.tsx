@@ -1,3 +1,5 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
+import { GlobalCommandPalette } from './GlobalCommandPalette';
 import type { ReactNode } from 'react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -589,6 +591,7 @@ function CreateSideNavEntry({
   const sharedProps = {
     className: active ? 'active' : '',
     isActive: active,
+    underlay: active ? <ControlGlass /> : null,
     icon: navIcon,
     onMouseEnter: startIconMotion,
     onMouseLeave: stopIconMotion,
@@ -637,6 +640,7 @@ function CreateSideNavPromptLink({
       to={item.href}
       className={item.active ? 'active' : ''}
       isActive={item.active}
+      underlay={item.active ? <ControlGlass /> : null}
       icon={icon}
     >
       <span>{item.label}</span>
@@ -1055,6 +1059,7 @@ export function CreateSideNav({
           }
           onClick={toggleCollapsed}
         />
+        <GlobalCommandPalette localePrefix={localePrefix} />
         <div id="create-side-nav-links" className="create-side-nav-scroll">
           <Navigation
             aria-label={navCopy.ariaLabel}
@@ -1291,6 +1296,7 @@ export function CreateSideNav({
               to={item.href}
               className={active ? 'active' : ''}
               isActive={active}
+              underlay={active ? <ControlGlass /> : null}
             >
               <span className="create-mobile-nav-icon">
                 <Icon size={18} />

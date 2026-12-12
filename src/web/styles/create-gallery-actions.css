@@ -53,11 +53,6 @@
   color: rgba(255, 250, 242, 0.66);
 }
 
-.dark .create-gallery-category-tabs button[aria-selected='true'] {
-  background: #fff7eb;
-  color: #17110d;
-}
-
 .create-gallery-card:hover .create-gallery-hover-panel,
 .create-gallery-card:focus-within .create-gallery-hover-panel {
   opacity: 1;
@@ -153,30 +148,13 @@
   }
 }
 
-.create-gallery-action-sheet {
-  width: min(420px, 100%);
+.ui-action-sheet:is(.create-gallery-action-sheet, .create-gallery-filter-sheet) {
+  width: min(440px, calc(100% - 24px));
   justify-self: center;
-  align-self: end;
-  margin: 18px max(12px, env(safe-area-inset-left))
-    calc(18px + env(safe-area-inset-bottom))
-    max(12px, env(safe-area-inset-right));
-  border: 1px solid rgba(23, 17, 13, 0.1);
-  border-radius: 16px;
-  background: #fffaf2;
-  box-shadow: 0 24px 64px rgba(35, 24, 16, 0.2);
-}
-
-.create-gallery-action-sheet .ui-action-sheet__header {
-  min-height: 44px;
-  align-items: center;
-  padding: 12px 14px 8px 18px;
-  color: rgba(36, 25, 22, 0.62);
-}
-
-.create-gallery-action-sheet .ui-action-sheet__title {
-  color: rgba(36, 25, 22, 0.62);
-  font-size: 13px;
-  font-weight: 850;
+  margin-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-bottom: 0;
+  border: 1px solid var(--product-overlay-material-border);
+  border-radius: 22px;
 }
 
 .create-gallery-action-sheet .ui-action-sheet__body {
@@ -190,9 +168,9 @@
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  border: 1px solid rgba(23, 17, 13, 0.1);
-  background: #fff;
-  color: #241916;
+  border: 1px solid var(--product-border-soft);
+  background: var(--product-surface);
+  color: var(--product-text);
   cursor: pointer;
 }
 
@@ -207,26 +185,13 @@
   gap: 10px;
   padding: 0 14px;
   border-radius: 10px;
-  font-weight: 850;
+  font-weight: 600;
   text-align: left;
 }
 
 .create-gallery-action-sheet .ui-action-sheet__body > button:disabled {
   cursor: wait;
   opacity: 0.62;
-}
-
-.create-gallery-filter-sheet {
-  width: min(440px, 100%);
-  justify-self: center;
-  align-self: end;
-  margin: 18px max(12px, env(safe-area-inset-left))
-    calc(18px + env(safe-area-inset-bottom))
-    max(12px, env(safe-area-inset-right));
-  border: 1px solid rgba(23, 17, 13, 0.1);
-  border-radius: 18px;
-  background: #fffaf2;
-  box-shadow: 0 24px 64px rgba(35, 24, 16, 0.2);
 }
 
 .create-gallery-filter-sheet .ui-action-sheet__body {
@@ -249,8 +214,8 @@
 }
 
 .create-gallery-filter-sheet__models button[aria-pressed='true'] {
-  background: rgba(224, 84, 54, 0.11);
-  color: #9f3f29;
+  background: var(--studio-glass-soft);
+  color: var(--studio-glass-ink);
 }
 
 .create-gallery-filter-sheet__models button .ui-button__icon:last-child {

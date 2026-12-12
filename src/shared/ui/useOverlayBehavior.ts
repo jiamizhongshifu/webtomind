@@ -91,7 +91,10 @@ export function useOverlayBehavior<T extends HTMLElement>({
       const container = containerRef.current;
       if (!container) return;
 
-      const [firstFocusable] = getFocusableElements(container);
+      const focusable = getFocusableElements(container);
+      const firstFocusable =
+        focusable.find((element) => element.dataset.initialFocus === 'true') ??
+        focusable[0];
       if (
         document.activeElement === container ||
         !container.contains(document.activeElement)

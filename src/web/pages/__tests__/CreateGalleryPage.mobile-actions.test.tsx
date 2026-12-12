@@ -171,6 +171,19 @@ describe('CreateGalleryPage mobile action hierarchy', () => {
     vi.clearAllMocks();
   });
 
+  it('clears an empty search and restores focus without leaving the gallery', async () => {
+    renderGalleryPage();
+    await screen.findByRole('button', { name: '更多操作' });
+    const search = screen.getByLabelText('搜索提示词、模型或服务商');
+    fireEvent.change(search, { target: { value: '不存在的作品' } });
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    expect(
+      screen.getByRole('button', { name: '更多操作' })
+    ).toBeInTheDocument();
+  });
+
   it('keeps mobile low-frequency gallery actions behind the more sheet', async () => {
     const view = renderGalleryPage();
 

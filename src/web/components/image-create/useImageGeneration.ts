@@ -321,11 +321,11 @@ export interface UseImageGenerationResult {
   updateGenerationHistoryItem: (item: VisualImageHistoryItem) => void;
   activeGenerationId: string | null;
   setActiveGenerationId: (id: string | null) => void;
-  handleGenerate: (overrides?: ImageGenerateOverrides) => Promise<void>;
+  handleGenerate: (overrides?: ImageGenerateOverrides) => Promise<boolean>;
   enqueueGenerationRequests: (
     requests: VisualImageGenerationRequest[],
     options?: { statusText?: string }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   cancelQueuedGeneration: (id: string) => void;
   cancelServerQueuedGeneration: (
     taskId: string,
@@ -1154,7 +1154,7 @@ export function useImageGeneration({
       requests: VisualImageGenerationRequest[],
       options: { statusText?: string } = {}
     ) => {
-      if (!ownerId || !isCurrentOwner() || requests.length === 0) return;
+      if (!ownerId || !isCurrentOwner() || requests.length === 0) return false;
       const optimisticTasks: ImageGenerationQueueItem[] = requests.map(
         (request, index) =>
           ({
@@ -1173,15 +1173,15 @@ export function useImageGeneration({
       replaceGenerationQueue((current) => [...current, ...optimisticTasks]);
 
       await hydrateActiveServerTasks();
-      if (!isCurrentOwner()) return;
+      if (!isCurrentOwner()) return false;
       setStatusText(options.statusText || (t('status.queued') as string));
       setIsGenerating(true);
 
       try {
         for (const [index, request] of requests.entries()) {
-          if (!isCurrentOwner()) return;
+          if (!isCurrentOwner()) return false;
           const serverTask = await enqueueVisualImageTask(request);
-          if (!isCurrentOwner()) return;
+          if (!isCurrentOwner()) return false;
           const optimisticTask = optimisticTasks[index];
           replaceGenerationQueue((current) =>
             current.map((item) =>
@@ -1217,8 +1217,9 @@ export function useImageGeneration({
 
         window.dispatchEvent(new CustomEvent('credits-changed'));
         void runGenerationQueue();
+        return true;
       } catch (enqueueError) {
-        if (!isCurrentOwner()) return;
+        if (!isCurrentOwner()) return false;
         const optimisticIds = new Set(optimisticTasks.map((item) => item.id));
         if (
           enqueueError instanceof VisualImageGenerationError &&
@@ -1229,7 +1230,7 @@ export function useImageGeneration({
             current.filter((item) => !optimisticIds.has(item.id))
           );
           const activeSync = await hydrateActiveServerTasks();
-          if (!isCurrentOwner()) return;
+          if (!isCurrentOwner()) return false;
           const syncedCount = Math.max(
             activeSync.activeCount,
             enqueueError.activeTasks?.length || 0,
@@ -1240,7 +1241,7 @@ export function useImageGeneration({
           setStatusText('');
           setIsGenerating(syncedCount > 0);
           void runGenerationQueue();
-          return;
+          return false;
         }
 
         const message = getFriendlyGenerationErrorMessage(
@@ -1276,6 +1277,7 @@ export function useImageGeneration({
         setIsGenerating(hasServerBackedActiveTask);
         if (hasServerBackedActiveTask) void runGenerationQueue();
         playGenerationFailedSound();
+        return false;
       }
     },
     [
@@ -1296,7 +1298,7 @@ export function useImageGeneration({
   const handleGenerate = async (overrides: ImageGenerateOverrides = {}) => {
     if (!isAuthenticated) {
       onRequireLogin();
-      return;
+      return false;
     }
     primeGenerationCompleteSound();
 
@@ -1309,7 +1311,7 @@ export function useImageGeneration({
     // 自定义模式下用户可能清空输入框;空 prompt 提交会白扣积分,提前拦截
     if (!finalPrompt) {
       setError(t('errors.emptyPrompt'));
-      return;
+      return false;
     }
 
     const isCustomPrompt = promptMode === 'custom';
@@ -1343,7 +1345,7 @@ export function useImageGeneration({
       characterReferenceGroups
     };
 
-    await enqueueGenerationRequests([generationRequest]);
+    return enqueueGenerationRequests([generationRequest]);
   };
 
   const cancelQueuedGeneration = useCallback(

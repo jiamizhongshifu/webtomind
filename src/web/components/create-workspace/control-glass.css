@@ -1,0 +1,144 @@
+:root {
+  --studio-glass-action: #155dcc;
+  --studio-glass-ink: #153462;
+  --studio-glass-soft: #e2edfc;
+  --studio-glass-line: #cdddf4;
+}
+.dark {
+  --studio-glass-action: #2059b9;
+  --studio-glass-ink: #eef5ff;
+  --studio-glass-soft: #243956;
+  --studio-glass-line: #3b557b;
+}
+
+[data-glass-host].studio-action,
+.image-create-page [data-glass-host].studio-action,
+.image-create-page .ui-button[data-glass-host],
+.auth-modal-submit.ui-button[data-glass-host],
+.prompt-browser-page .prompt-browser-search-form button.studio-action,
+.creator-preview-head .creator-preview-head-action-row .creator-preview-reedit[data-glass-host],
+.creator-preview-head .creator-preview-head-action-row .creator-preview-local-edit[data-glass-host],
+.dark .creator-preview-head .creator-preview-head-action-row .creator-preview-reedit[data-glass-host],
+.dark .creator-preview-head .creator-preview-head-action-row .creator-preview-local-edit[data-glass-host] {
+  border-radius: 999px;
+  background: var(--studio-glass-action);
+  color: #ffffff;
+  border: 1px solid transparent;
+}
+
+.creator-preview-head .creator-preview-head-action-row :is(.creator-preview-reedit, .creator-preview-local-edit)[data-glass-host] :is(span, svg) {
+  color: #ffffff !important;
+  stroke: currentColor;
+}
+
+[data-glass-host].studio-action,
+.image-create-page [data-glass-host].studio-action,
+.auth-modal-submit.ui-button[data-glass-host],
+.prompt-browser-page .prompt-browser-search-form button.studio-action {
+  min-height: 48px;
+}
+
+.creation-generate-button.studio-action .creation-credit-estimate.is-embedded,
+.creation-generate-button.studio-action .creation-generate-button-estimate svg {
+  color: inherit;
+}
+
+.global-command-palette .command-trigger.studio-choice,
+.video-studio-examples button.studio-choice,
+.video-studio-prompt-change button.studio-choice,
+.prompt-undo button.studio-choice {
+  min-height: 48px;
+  border-radius: 999px;
+  background: var(--studio-glass-soft);
+  border: 1px solid var(--studio-glass-line);
+  color: var(--studio-glass-ink);
+}
+
+.global-command-palette .command-trigger.studio-choice {
+  margin-bottom: 12px;
+}
+
+.prompt-undo button.studio-choice {
+  padding-inline: 16px;
+  text-decoration: none;
+}
+
+:is(.studio-choice, .studio-action):focus-visible {
+  outline: 2px solid var(--studio-glass-action);
+  outline-offset: 3px;
+}
+
+.create-discovery-page .create-v2-hero-cta[data-glass-tone='dark'] {
+  color: white;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-choice:not(:disabled):hover,
+  .studio-action:not(:disabled):hover {
+    filter: brightness(1.06);
+  }
+}
+
+.create-studio-composer-dock
+  :is(.image-studio-tool-row, .video-studio-tool-row) {
+  gap: 8px;
+}
+
+.create-studio-composer-dock
+  :is(.image-studio-tool-trigger, .video-studio-tool-trigger) {
+  min-height: 48px;
+  border-radius: 14px;
+}
+
+.create-studio-composer-dock
+  button:is(
+    .image-studio-tool-trigger,
+    .video-studio-tool-trigger
+  )[data-glass-host] {
+  color: var(--studio-glass-ink);
+  background: var(--studio-glass-soft);
+  border: 1px solid var(--studio-glass-line);
+}
+
+:is(.image-studio-ratio-grid, .video-studio-ratio-grid) button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  grid-template-rows: 32px auto;
+  min-height: 78px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: inherit;
+  background: rgb(255 255 255 / 6%);
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.image-studio-ratio-grid, .video-studio-ratio-grid) .ratio-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+:is(.image-studio-tool-popover, .video-studio-tool-popover)
+  button[aria-pressed='true'][data-active='true'] {
+  border-color: var(--studio-glass-line);
+  background: var(--studio-glass-soft);
+  color: var(--studio-glass-ink);
+}
+
+:is(.image-studio-tool-popover, .video-studio-tool-popover) button:focus-visible {
+  outline: 2px solid var(--product-focus-ring-color);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  :is(.image-studio-tool-popover, .video-studio-tool-popover)
+    button[aria-pressed='false']:hover {
+    background: color-mix(in srgb, var(--studio-glass-soft) 65%, transparent);
+    color: var(--studio-glass-ink);
+  }
+}

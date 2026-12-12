@@ -11,3 +11,6 @@ apps/toolcraft-template/src/toolcraft/
 # Read-only historical debug snapshots may use legacy encodings and are not
 # part of the shipped application or lint baseline.
 scripts/archive/root-debug/
+
+# Verbatim Liquid Glass UI sources (MIT)
+src/components/liquid-glass/

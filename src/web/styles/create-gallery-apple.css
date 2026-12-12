@@ -85,9 +85,14 @@
 .create-gallery-route
   .create-gallery-category-tabs
   button[aria-selected='true'] {
-  background: #fff;
-  color: var(--gallery-apple-ink);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  background: var(--studio-glass-soft);
+  color: var(--studio-glass-ink);
+  box-shadow: inset 0 0 0 1px var(--studio-glass-line);
+}
+
+.create-gallery-route .create-gallery-category-tabs button:focus-visible {
+  outline: 2px solid var(--product-focus-ring-color);
+  outline-offset: -2px;
 }
 
 .create-gallery-route
@@ -470,14 +475,6 @@
   ) {
   border-color: var(--gallery-apple-line);
   background: var(--gallery-apple-surface);
-  color: var(--gallery-apple-ink);
-}
-
-.dark
-  .create-gallery-route
-  .create-gallery-category-tabs
-  button[aria-selected='true'] {
-  background: rgba(255, 255, 255, 0.16);
   color: var(--gallery-apple-ink);
 }
 

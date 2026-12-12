@@ -1762,8 +1762,8 @@ html.dark .ui-button--danger:not(:disabled):active {
   inset: 0;
   border: 0;
   background: var(--product-scrim-bg, rgb(0 0 0 / 0.48));
-  backdrop-filter: blur(2px) saturate(0.88);
-  -webkit-backdrop-filter: blur(2px) saturate(0.88);
+  backdrop-filter: blur(8px) saturate(0.88);
+  -webkit-backdrop-filter: blur(8px) saturate(0.88);
   cursor: pointer;
 }
 
@@ -1798,6 +1798,7 @@ html.dark .ui-button--danger:not(:disabled):active {
 
 .ui-dialog__title,
 .ui-action-sheet__title {
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--product-text);
   font-size: 1.125rem;
@@ -1818,12 +1819,16 @@ html.dark .ui-button--danger:not(:disabled):active {
 }
 
 .ui-dialog__body {
+  min-width: 0;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   min-height: 0;
   overflow: auto;
   padding: 1rem;
 }
 
 .ui-dialog__footer {
+  flex-wrap: wrap;
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
@@ -1885,6 +1890,9 @@ html.dark .ui-button--danger:not(:disabled):active {
 }
 
 .ui-action-sheet__body {
+  min-width: 0;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   min-height: 0;
   overflow: auto;
   padding: 0.75rem 1rem 1rem;
@@ -1918,6 +1926,8 @@ html.dark .ui-button--danger:not(:disabled):active {
 }
 
 .ui-empty-state__copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 0.35rem;
   max-width: min(100%, 34rem);
@@ -2062,6 +2072,10 @@ html.dark .ui-button--danger:not(:disabled):active {
 }
 
 @media (pointer: coarse) {
+  :is(.ui-input, .ui-select, .ui-textarea) {
+    font-size: max(1rem, 16px);
+  }
+
   .ui-button--sm:not(.ui-button--link),
   .ui-icon-button--sm,
   .ui-navigation--compact .ui-navigation-link,

@@ -16,7 +16,6 @@ import '../../styles/image-create.css';
 import '../../styles/image-create-mobile.css';
 import '../../styles/create-studio-theme.css';
 import { CreateSideNav } from './CreateSideNav';
-import { GlobalCommandPalette } from './GlobalCommandPalette';
 import { isCreateWorkspaceFeatureEnabled } from '../../lib/create-workspace-flags';
 import { CREATE_WORKSPACE_FEATURE_FLAGS } from '@/shared/create-workspace-v2';
 
@@ -173,7 +172,6 @@ export function CreateWorkspaceFrame({
     >
       <CreateSideNav />
       <main className="create-workspace-page">{children}</main>
-      <GlobalCommandPalette localePrefix={localePrefix} />
       {hasShownDailyReward && (
         <Suspense fallback={null}>
           {prefersInlineDailyReward ? (

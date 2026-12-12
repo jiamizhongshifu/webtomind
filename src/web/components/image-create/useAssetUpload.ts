@@ -75,6 +75,7 @@ export interface UseAssetUploadResult {
   handlePickUploadFile: (event: React.ChangeEvent<HTMLInputElement>) => void;
   updateUploadRow: (key: string, patch: Partial<UploadDraftRow>) => void;
   removeUploadRow: (key: string) => void;
+  restoreUploadRow: (row: UploadDraftRow, index: number) => void;
   setAllUploadRowsSelected: (selected: boolean) => void;
   addBlankUploadRow: () => void;
   handleSaveUploadDraft: () => Promise<void>;
@@ -361,6 +362,17 @@ export function useAssetUpload({
     );
   };
 
+  const restoreUploadRow = (row: UploadDraftRow, index: number) => {
+    setUploadDraft((current) => {
+      if (!current) return current;
+      if (current.rows.some((item) => item.key === row.key)) return current;
+      const nextRows = [...current.rows];
+      const clampedIndex = Math.max(0, Math.min(index, nextRows.length));
+      nextRows.splice(clampedIndex, 0, row);
+      return { ...current, rows: nextRows };
+    });
+  };
+
   const setAllUploadRowsSelected = (selected: boolean) => {
     setUploadDraft((current) =>
       current
@@ -491,6 +503,7 @@ export function useAssetUpload({
     handlePickUploadFile,
     updateUploadRow,
     removeUploadRow,
+    restoreUploadRow,
     setAllUploadRowsSelected,
     addBlankUploadRow,
     handleSaveUploadDraft,

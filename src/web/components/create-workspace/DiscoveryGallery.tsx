@@ -8,8 +8,10 @@ import {
 import { useInView } from 'react-intersection-observer';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowLeft,
   Bookmark,
+  BookImage,
   Check,
   Copy,
   ImagePlus,
@@ -20,6 +22,7 @@ import {
 import { Button, ButtonLink, EmptyState } from '@/shared/ui';
 import type { DiscoveryImage } from '@/services/create-workspace-v2-api';
 import type { VisualMoodboard } from '@/shared/create-workspace-v2';
+import { ControlGlass } from './ControlGlass';
 import { VisualMasonry } from './VisualMasonry';
 import { DiscoveryImageMoodboardActions } from './DiscoveryImageMoodboardActions';
 import { DiscoveryMasonryImage } from './DiscoveryMasonryImage';
@@ -160,6 +163,8 @@ export function DiscoveryImageMasonry({
   images,
   prefix,
   isEnglish,
+  query = '',
+  onClearSearch,
   moodboards = [],
   selectedMoodboardId = '',
   savingImageId = '',
@@ -170,6 +175,8 @@ export function DiscoveryImageMasonry({
   images: DiscoveryImage[];
   prefix: string;
   isEnglish: boolean;
+  query?: string;
+  onClearSearch?: () => void;
   moodboards?: VisualMoodboard[];
   selectedMoodboardId?: string;
   savingImageId?: string;
@@ -178,19 +185,36 @@ export function DiscoveryImageMasonry({
   onSaveToMoodboard?: (image: DiscoveryImage) => void;
 }) {
   if (!images.length) {
+    const hasQuery = Boolean(query.trim());
     return (
       <EmptyState
         title={isEnglish ? 'No matching images' : '没有匹配的图像'}
         description={
-          isEnglish
-            ? 'Try a broader visual term or start from a recipe.'
-            : '换一个更宽泛的视觉关键词，或直接从配方开始创作。'
+          hasQuery
+            ? isEnglish
+              ? 'No images matched your current search. Clear the filter or try a broader term.'
+              : '当前搜索词下没有匹配的图像，可以清除搜索词或换一个更宽泛的描述。'
+            : isEnglish
+              ? 'Try a broader visual term or start from a recipe.'
+              : '换一个更宽泛的视觉关键词，或直接从配方开始创作。'
         }
         icon={<ImagePlus />}
         action={
-          <ButtonLink to={`${prefix}/image`} variant="primary">
-            {isEnglish ? 'Open Image Studio' : '打开图像创作'}
-          </ButtonLink>
+          hasQuery && onClearSearch ? (
+            <Button
+              type="button"
+              variant="primary"
+              className="studio-action"
+              underlay={<ControlGlass />}
+              onClick={onClearSearch}
+            >
+              {isEnglish ? 'Clear search' : '清除搜索'}
+            </Button>
+          ) : (
+            <ButtonLink to={`${prefix}/image`} variant="primary">
+              {isEnglish ? 'Open Image Studio' : '打开图像创作'}
+            </ButtonLink>
+          )
         }
       />
     );
@@ -262,6 +286,8 @@ export function DiscoveryMoodboardGrid({
   boards,
   prefix,
   isEnglish,
+  query = '',
+  onClearSearch,
   savingId,
   usingId,
   savedIds,
@@ -271,12 +297,58 @@ export function DiscoveryMoodboardGrid({
   boards: VisualMoodboard[];
   prefix: string;
   isEnglish: boolean;
+  query?: string;
+  onClearSearch?: () => void;
   savingId?: string;
   usingId?: string;
   savedIds: Set<string>;
   onSave: (board: VisualMoodboard) => void;
   onUse: (board: VisualMoodboard) => void;
 }) {
+  if (!boards.length) {
+    const hasQuery = Boolean(query.trim());
+    return (
+      <EmptyState
+        title={
+          hasQuery
+            ? isEnglish
+              ? 'No matching moodboards'
+              : '没有匹配的情绪板'
+            : isEnglish
+              ? 'No moodboards yet'
+              : '暂无可展示的情绪板'
+        }
+        description={
+          hasQuery
+            ? isEnglish
+              ? 'Clear the search filter or create a moodboard with your own references.'
+              : '清除当前搜索条件，或用你自己的参考图新建一个情绪板。'
+            : isEnglish
+              ? 'Create your first moodboard to collect references and extract a reusable visual style.'
+              : '创建一个情绪板来收集参考图，提炼可复用的风格语言。'
+        }
+        icon={<BookImage />}
+        action={
+          hasQuery && onClearSearch ? (
+            <Button
+              type="button"
+              variant="primary"
+              className="studio-action"
+              underlay={<ControlGlass />}
+              onClick={onClearSearch}
+            >
+              {isEnglish ? 'Clear search' : '清除搜索'}
+            </Button>
+          ) : (
+            <ButtonLink to={`${prefix}/moodboards/new`} variant="primary">
+              {isEnglish ? 'Create moodboard' : '创建情绪板'}
+            </ButtonLink>
+          )
+        }
+      />
+    );
+  }
+
   return (
     <div className="discovery-moodboard-grid">
       {boards.map((board) => {
@@ -349,7 +421,10 @@ export function DiscoveryImagePreview({
   loadingRelated?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const promptLocked = image.promptLocked !== false;
+  const relatedItems = related.filter((item) => item.id !== image.id);
   const displayPrompt =
     (promptLocked ? image.promptPreview : image.prompt) ||
     (isEnglish
@@ -359,12 +434,36 @@ export function DiscoveryImagePreview({
   const unlockHref = image.memberOnly
     ? `${prefix}${image.href}`
     : `${prefix}/login?redirect=${encodeURIComponent(currentPreviewPath)}&source=discovery_prompt_unlock`;
+
+  useEffect(() => {
+    setImageFailed(false);
+    setCopied(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [image.id, image.imageUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const copyPrompt = async () => {
     if (promptLocked || !image.prompt.trim()) return;
     try {
       await navigator.clipboard.writeText(image.prompt);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1500);
     } catch {
       setCopied(false);
     }
@@ -387,12 +486,24 @@ export function DiscoveryImagePreview({
       </ButtonLink>
       <section className="discovery-preview-layout">
         <div className="discovery-preview-media">
-          <img
-            src={image.imageUrl}
-            alt={image.title}
-            width={image.width || 1600}
-            height={image.height || 1600}
-          />
+          {imageFailed ? (
+            <div className="creator-preview-media-error" role="alert">
+              <AlertCircle size={22} aria-hidden="true" />
+              <p>
+                {isEnglish
+                  ? 'Image failed to load. You can still view the prompt or try refreshing.'
+                  : '图片暂时无法加载，仍可查看提示词或稍后刷新重试。'}
+              </p>
+            </div>
+          ) : (
+            <img
+              src={image.imageUrl}
+              alt={image.title}
+              width={image.width || 1600}
+              height={image.height || 1600}
+              onError={() => setImageFailed(true)}
+            />
+          )}
         </div>
         <aside className="discovery-preview-aside">
           <span>{isEnglish ? 'Prompt' : '提示词'}</span>
@@ -471,12 +582,18 @@ export function DiscoveryImagePreview({
         <h2>{isEnglish ? 'More like this' : '更多相似灵感'}</h2>
         {loadingRelated ? (
           <DiscoveryGallerySkeleton kind="images" isEnglish={isEnglish} />
-        ) : (
+        ) : relatedItems.length > 0 ? (
           <DiscoveryImageMasonry
-            images={related.filter((item) => item.id !== image.id)}
+            images={relatedItems}
             prefix={prefix}
             isEnglish={isEnglish}
           />
+        ) : (
+          <p className="discovery-related-empty">
+            {isEnglish
+              ? 'No similar references found for this image yet.'
+              : '暂时没有找到更多相似灵感。'}
+          </p>
         )}
       </section>
     </div>
@@ -503,12 +620,29 @@ export function DiscoveryMoodboardPreview({
   onUse: (board: VisualMoodboard) => void;
 }) {
   const [keywordsCopied, setKeywordsCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const images = board.items || [];
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const copyKeywords = async () => {
+    if (!board.keywords.length) return;
     try {
       await navigator.clipboard.writeText(board.keywords.join(', '));
       setKeywordsCopied(true);
-      window.setTimeout(() => setKeywordsCopied(false), 1600);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setKeywordsCopied(false);
+        copyTimerRef.current = null;
+      }, 1600);
     } catch {
       setKeywordsCopied(false);
     }
@@ -525,17 +659,29 @@ export function DiscoveryMoodboardPreview({
       </ButtonLink>
       <section className="discovery-moodboard-preview-layout">
         <div className="discovery-moodboard-preview-grid">
-          {images.map((item) => (
-            <img
-              key={item.id}
-              src={item.imageUrl}
-              alt={item.title || ''}
-              width={900}
-              height={1200}
-              loading="lazy"
-              decoding="async"
+          {images.length > 0 ? (
+            images.map((item) => (
+              <img
+                key={item.id}
+                src={item.imageUrl}
+                alt={item.title || ''}
+                width={900}
+                height={1200}
+                loading="lazy"
+                decoding="async"
+              />
+            ))
+          ) : (
+            <EmptyState
+              title={isEnglish ? 'No references yet' : '暂无参考图'}
+              description={
+                isEnglish
+                  ? 'Save this moodboard to add your own references.'
+                  : '保存这个情绪板后，可以添加你自己的参考图。'
+              }
+              icon={<BookImage />}
             />
-          ))}
+          )}
         </div>
         <aside className="discovery-preview-aside discovery-moodboard-preview-aside">
           <header className="discovery-moodboard-profile-title">
@@ -544,37 +690,53 @@ export function DiscoveryMoodboardPreview({
           </header>
           <section className="discovery-moodboard-profile-section">
             <h2>{isEnglish ? 'Taste Profile' : '风格画像'}</h2>
-            <p>{board.tasteProfile || board.description}</p>
+            <p>
+              {board.tasteProfile ||
+                board.description ||
+                (isEnglish
+                  ? 'Visual references gathered under one direction.'
+                  : '同一视觉方向下的参考集合。')}
+            </p>
           </section>
           <section className="discovery-moodboard-profile-section">
             <div className="discovery-moodboard-section-head">
               <h2>{isEnglish ? 'Keywords' : '关键词'}</h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                leadingIcon={keywordsCopied ? <Check /> : <Copy />}
-                onClick={() => void copyKeywords()}
-              >
-                {keywordsCopied
-                  ? isEnglish
-                    ? 'Copied'
-                    : '已复制'
-                  : isEnglish
-                    ? 'Copy'
-                    : '复制'}
-              </Button>
+              {board.keywords.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon={keywordsCopied ? <Check /> : <Copy />}
+                  onClick={() => void copyKeywords()}
+                >
+                  {keywordsCopied
+                    ? isEnglish
+                      ? 'Copied'
+                      : '已复制'
+                    : isEnglish
+                      ? 'Copy'
+                      : '复制'}
+                </Button>
+              ) : null}
             </div>
-            <div className="discovery-keywords">
-              {board.keywords.map((keyword) => (
-                <span key={keyword}>{keyword}</span>
-              ))}
-            </div>
+            {board.keywords.length > 0 ? (
+              <div className="discovery-keywords">
+                {board.keywords.map((keyword) => (
+                  <span key={keyword}>{keyword}</span>
+                ))}
+              </div>
+            ) : (
+              <p className="discovery-related-empty">
+                {isEnglish ? 'No keywords extracted yet.' : '暂未提取关键词。'}
+              </p>
+            )}
           </section>
           <div className="discovery-preview-cta">
             <Button
               type="button"
               variant="primary"
+              className="studio-action"
+              underlay={<ControlGlass />}
               leadingIcon={<WandSparkles />}
               isLoading={using}
               disabled={using}

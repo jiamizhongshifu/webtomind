@@ -1,3 +1,6 @@
+import { RatioOption } from '../create-workspace/RatioOption';
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
+import { submitPromptOnEnter } from '../create-workspace/promptSubmit';
 import { TextTooltip } from '@/shared/ui/TooltipPrimitives';
 import { useOverlayBehavior } from '@/shared/ui/useOverlayBehavior';
 import {
@@ -115,6 +118,7 @@ interface VideoStudioComposerProps {
   error?: string;
   status?: string;
   onRandomPrompt: () => void;
+  onUndoPrompt?: () => void;
   onGenerate: () => void;
   onLogin: () => void;
 }
@@ -380,6 +384,7 @@ export function VideoStudioComposer({
   error,
   status,
   onRandomPrompt,
+  onUndoPrompt,
   onGenerate,
   onLogin
 }: VideoStudioComposerProps) {
@@ -468,6 +473,7 @@ export function VideoStudioComposer({
         key={tool}
         type="button"
         className="video-studio-tool-trigger"
+        data-glass-host={active || openTool === tool ? '' : undefined}
         data-video-studio-tool={tool}
         data-active={active ? 'true' : 'false'}
         aria-label={label}
@@ -480,25 +486,54 @@ export function VideoStudioComposer({
           else setOpenTool(null);
         }}
       >
+        {(active || openTool === tool) && <ControlGlass />}
         {icon}
         <span>{value || label}</span>
       </button>
     </TextTooltip>
   );
 
+  const uploading = Boolean(referenceUploading || frameUploadSlot);
   const isBusy =
-    submitting || optimizingPrompt || authLoading || availabilityLoading;
-  const submitLabel = availabilityLoading
-    ? copy.checking
-    : !available
-      ? copy.maintenance
-      : !isAuthenticated
-        ? copy.login
-        : submitting
-          ? copy.generating
-          : pendingTaskCount > 0
-            ? copy.processing(pendingTaskCount)
-            : copy.generate;
+    submitting ||
+    optimizingPrompt ||
+    authLoading ||
+    availabilityLoading ||
+    uploading;
+  const handleGenerate = () => {
+    if (!available || isBusy) return;
+    if (!isAuthenticated) onLogin();
+    else void onGenerate();
+  };
+  const getAction = () => {
+    if (uploading) return { label: copy.uploading };
+    if (optimizingPrompt)
+      return {
+        label: isEnglish ? 'Optimizing' : '优化中',
+        description: copy.optimizing
+      };
+    if (availabilityLoading || authLoading)
+      return {
+        label: isEnglish ? 'Checking' : '检查中',
+        description: copy.checking
+      };
+    if (!available)
+      return {
+        label: isEnglish ? 'Unavailable' : '维护中',
+        description: copy.maintenance
+      };
+    if (!isAuthenticated)
+      return { label: isEnglish ? 'Sign in' : '登录', description: copy.login };
+    if (submitting) return { label: copy.generating };
+    return {
+      label: copy.generate,
+      description: pendingTaskCount
+        ? `${copy.generate} · ${copy.processing(pendingTaskCount)}`
+        : undefined
+    };
+  };
+  const action = getAction();
+  const submitLabel = action.description ?? action.label;
   const referenceCount =
     referenceImageUrls.length +
     referenceVideoUrls.length +
@@ -615,14 +650,7 @@ export function VideoStudioComposer({
         onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
           onPromptChange(event.target.value)
         }
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.shiftKey) return;
-          if (event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          if (!available || isBusy) return;
-          if (!isAuthenticated && !authLoading) onLogin();
-          else void onGenerate();
-        }}
+        onKeyDown={(event) => submitPromptOnEnter(event, handleGenerate)}
         onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
           const imageFiles = getClipboardImageFiles(event.clipboardData);
           if (imageFiles.length === 0) return;
@@ -708,8 +736,15 @@ export function VideoStudioComposer({
           <CreationGenerateButton
             className="video-studio-generate"
             surfaceClassName="video-studio-generate-icon"
-            label={submitLabel}
-            disabled={available ? isBusy : true}
+            label={action.label}
+            disabled={!available || isBusy}
+            shortcutHint={
+              isAuthenticated
+                ? isEnglish
+                  ? 'Enter to generate · Shift + Enter for a new line'
+                  : 'Enter 生成 · Shift + Enter 换行'
+                : undefined
+            }
             busy={isBusy}
             creditEstimate={
               <CreationCreditEstimate
@@ -724,7 +759,7 @@ export function VideoStudioComposer({
                 ? `${submitLabel} · approximately ${estimatedCostPerSecond} credits per second · ${estimatedCost} credits total`
                 : `${submitLabel} · 约每秒 ${estimatedCostPerSecond} 积分 · 本次共 ${estimatedCost} 积分`
             }
-            onClick={isAuthenticated || authLoading ? onGenerate : onLogin}
+            onClick={handleGenerate}
           />
         </div>
       </div>
@@ -1042,24 +1077,17 @@ export function VideoStudioComposer({
               {openTool === 'ratio' ? (
                 <div className="video-studio-ratio-grid">
                   {model.supportedAspectRatios.map((value) => (
-                    <button
+                    <RatioOption
                       key={value}
-                      type="button"
-                      data-active={value === aspectRatio ? 'true' : 'false'}
-                      onClick={() => {
+                      value={value}
+                      label={value === 'adaptive' ? copy.adaptive : value}
+                      selected={value === aspectRatio}
+                      onSelect={() => {
                         onAspectRatioChange(value);
                         setOpenTool(null);
+                        setPinnedTool(null);
                       }}
-                    >
-                      {value === 'adaptive' ? (
-                        <Sparkles aria-hidden="true" />
-                      ) : (
-                        <span
-                          style={{ aspectRatio: value.replace(':', ' / ') }}
-                        />
-                      )}
-                      {value === 'adaptive' ? copy.adaptive : value}
-                    </button>
+                    />
                   ))}
                 </div>
               ) : null}
@@ -1102,7 +1130,9 @@ export function VideoStudioComposer({
                       <button
                         key={value}
                         type="button"
-                        data-active={value === resolution ? 'true' : 'false'}
+                        aria-pressed={value === resolution}
+                        data-initial-focus={value === resolution || undefined}
+                        data-active={value === resolution}
                         onClick={() => {
                           onResolutionChange(value);
                           setOpenTool(null);
@@ -1124,9 +1154,11 @@ export function VideoStudioComposer({
                         <button
                           key={String(value)}
                           type="button"
-                          data-active={
-                            value === generateAudio ? 'true' : 'false'
+                          aria-pressed={value === generateAudio}
+                          data-initial-focus={
+                            value === generateAudio || undefined
                           }
+                          data-active={value === generateAudio}
                           onClick={() => {
                             onGenerateAudioChange(value);
                             setOpenTool(null);
@@ -1152,7 +1184,9 @@ export function VideoStudioComposer({
                       <button
                         key={value}
                         type="button"
-                        data-active={value === quantity ? 'true' : 'false'}
+                        aria-pressed={value === quantity}
+                        data-initial-focus={value === quantity || undefined}
+                        data-active={value === quantity}
                         onClick={() => {
                           onQuantityChange(value);
                           setOpenTool(null);
@@ -1171,8 +1205,17 @@ export function VideoStudioComposer({
                   <button
                     type="button"
                     className="video-studio-optimize-now"
-                    onClick={onOptimizePrompt}
-                    disabled={optimizingPrompt || !prompt.trim()}
+                    onClick={() => {
+                      onOptimizePrompt();
+                      setOpenTool(null);
+                      setPinnedTool(null);
+                    }}
+                    disabled={
+                      optimizingPrompt ||
+                      submitting ||
+                      uploading ||
+                      !prompt.trim()
+                    }
                   >
                     {optimizingPrompt ? (
                       <LoaderCircle
@@ -1227,6 +1270,7 @@ export function VideoStudioComposer({
                   <button
                     type="button"
                     className="video-studio-random"
+                    disabled={optimizingPrompt}
                     onClick={() => {
                       onRandomPrompt();
                       setOpenTool(null);
@@ -1249,6 +1293,30 @@ export function VideoStudioComposer({
           locale={isEnglish ? 'en-US' : 'zh-CN'}
           message={error}
         />
+      ) : uploading ? (
+        <p className="video-studio-message" role="status">
+          {isEnglish
+            ? 'You can generate once the files finish uploading.'
+            : '素材上传完成后即可生成'}
+        </p>
+      ) : onUndoPrompt && !submitting && !optimizingPrompt ? (
+        <div className="video-studio-message video-studio-prompt-change">
+          <span role="status">
+            {status || (isEnglish ? 'Prompt replaced' : '已替换提示词')}
+          </span>
+          <button
+            className="studio-choice"
+            data-glass-host=""
+            type="button"
+            onClick={() => {
+              onUndoPrompt();
+              textareaRef.current?.focus({ preventScroll: true });
+            }}
+          >
+            <ControlGlass />
+            {isEnglish ? 'Undo replacement' : '撤销替换'}
+          </button>
+        </div>
       ) : status ? (
         <p className="video-studio-message" role="status">
           {status}

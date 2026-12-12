@@ -1224,7 +1224,11 @@ export function PromptCompilerPanel({
             <div className="creator-prompt-generate-cluster">
               {isAuthenticated ? (
                 <BeamCta
-                  active={!insufficientCredits && !generationDisabled}
+                  active={
+                    !insufficientCredits &&
+                    !generationDisabled &&
+                    !uploadingReferenceCount
+                  }
                   fullWidth
                 >
                   <Button
@@ -1232,7 +1236,7 @@ export function PromptCompilerPanel({
                     className={`creator-generate-btn creator-prompt-generate ${
                       insufficientCredits ? 'is-insufficient' : ''
                     }`}
-                    disabled={generationDisabled}
+                    disabled={generationDisabled || uploadingReferenceCount > 0}
                     title={`${t('controls.generate')} · ${t(
                       'controls.estimatedCostShort',
                       { credits: estimatedCost }
@@ -1262,7 +1266,7 @@ export function PromptCompilerPanel({
                   className={`creator-generate-btn creator-prompt-generate ${
                     insufficientCredits ? 'is-insufficient' : ''
                   }`}
-                  disabled={generationDisabled}
+                  disabled={generationDisabled || uploadingReferenceCount > 0}
                   title={t('controls.loginToGenerate') as string}
                   aria-label={t('controls.loginToGenerate') as string}
                   onClick={onGenerate}

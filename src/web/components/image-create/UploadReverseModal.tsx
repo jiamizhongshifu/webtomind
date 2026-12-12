@@ -7,10 +7,19 @@
  * 本组件只负责渲染 + 把交互回调上抛。
  */
 
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUnsavedChanges } from '@/shared/ui/Dialog';
-import { X, Check, Plus, Trash2, Save, Loader2 } from 'lucide-react';
+import {
+  X,
+  Check,
+  ImageOff,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Save,
+  Loader2
+} from 'lucide-react';
 import type { ImagePromptSlot } from '../../data/image-prompt-core';
 import {
   Button,
@@ -29,6 +38,7 @@ import {
   Textarea
 } from '@/shared/ui';
 import { Field, FieldError, FieldLabel } from '@/shared/ui/radix/field';
+import { ControlGlass } from '../create-workspace/ControlGlass';
 
 export interface UploadDraftRow {
   key: string;
@@ -56,6 +66,7 @@ export interface UploadReverseModalProps {
   getSlotLabel: (slot: ImagePromptSlot) => string;
   onUpdateRow: (key: string, patch: Partial<UploadDraftRow>) => void;
   onRemoveRow: (key: string) => void;
+  onRestoreRow?: (row: UploadDraftRow, index: number) => void;
   onAddRow: () => void;
   onCancel: () => void;
   onSave: () => void;
@@ -71,12 +82,19 @@ export function UploadReverseModal({
   getSlotLabel,
   onUpdateRow,
   onRemoveRow,
+  onRestoreRow,
   onAddRow,
   onCancel,
   onSave
 }: UploadReverseModalProps) {
   const { t } = useTranslation('imageCreate');
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  const [removedSnapshot, setRemovedSnapshot] = useState<{
+    row: UploadDraftRow;
+    index: number;
+  } | null>(null);
   const selectedCount = rows.filter((row) => row.selected).length;
+  const allSelected = rows.length > 0 && selectedCount === rows.length;
   const initialRowsRef = useRef(rows.map((row) => ({ ...row })));
   const dirty = useMemo(
     () => JSON.stringify(rows) !== JSON.stringify(initialRowsRef.current),
@@ -87,6 +105,38 @@ export function UploadReverseModal({
     onCancel,
     saving
   );
+
+  const handleToggleAll = () => {
+    if (saving || rows.length === 0) return;
+    const nextSelected = !allSelected;
+    rows.forEach((row) => {
+      if (row.selected !== nextSelected) {
+        onUpdateRow(row.key, { selected: nextSelected });
+      }
+    });
+  };
+
+  const handleRemoveRow = (row: UploadDraftRow, index: number) => {
+    if (saving) return;
+    if (onRestoreRow) {
+      setRemovedSnapshot({ row: { ...row }, index });
+    }
+    onRemoveRow(row.key);
+  };
+
+  const handleUndoRemove = () => {
+    if (saving || !removedSnapshot || !onRestoreRow) return;
+    onRestoreRow(removedSnapshot.row, removedSnapshot.index);
+    setRemovedSnapshot(null);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || saving || selectedCount === 0) return;
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      onSave();
+    }
+  };
 
   return (
     <>
@@ -109,11 +159,27 @@ export function UploadReverseModal({
         <DialogHeader className="creator-upload-dialog-header">
           <DialogTitle>{t('upload.confirmTitle')}</DialogTitle>
         </DialogHeader>
-        <div className="creator-upload-dialog-body">
+        <div
+          className="creator-upload-dialog-body"
+          onKeyDown={handleKeyDown}
+        >
           <div className="creator-preview-body creator-upload-body">
             <div className="creator-preview-image">
-              {thumbnailUrl ? (
-                <img src={thumbnailUrl} alt="" />
+              {thumbnailUrl && !thumbnailFailed ? (
+                <img
+                  src={thumbnailUrl}
+                  alt=""
+                  onError={() => setThumbnailFailed(true)}
+                />
+              ) : thumbnailUrl && thumbnailFailed ? (
+                <div className="creator-preview-image-empty creator-edit-thumb-fallback">
+                  <ImageOff size={22} aria-hidden="true" />
+                  <span>
+                    {t('mine.thumbnailLoadFailed', {
+                      defaultValue: '预览图加载失败'
+                    })}
+                  </span>
+                </div>
               ) : (
                 <div className="creator-upload-source-prompt">
                   <span>{t('upload.sourcePromptTitle')}</span>
@@ -126,10 +192,57 @@ export function UploadReverseModal({
                 <p className="creator-upload-hint">
                   {t('upload.batchSubtitle', { count: rows.length })}
                 </p>
+                {rows.length > 1 ? (
+                  <div className="creator-upload-batch-controls">
+                    <span className="creator-upload-field-count">
+                      {selectedCount} / {rows.length}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={handleToggleAll}
+                    >
+                      {allSelected
+                        ? t('upload.skipAll', { defaultValue: '全部跳过' })
+                        : t('upload.selectAll', { defaultValue: '全部保存' })}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
+              {removedSnapshot && onRestoreRow ? (
+                <div className="creator-inline-undo-bar" role="status">
+                  <span>
+                    {t('upload.rowRemovedNotice', {
+                      title:
+                        removedSnapshot.row.title ||
+                        getSlotLabel(removedSnapshot.row.slot),
+                      defaultValue: `已移除「${removedSnapshot.row.title || getSlotLabel(removedSnapshot.row.slot)}」`
+                    })}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={handleUndoRemove}
+                  >
+                    <RotateCcw data-icon="inline-start" />
+                    {t('upload.undoRemove', { defaultValue: '撤销移除' })}
+                  </Button>
+                </div>
+              ) : null}
               <FieldError className="creator-error">{error}</FieldError>
 
               <div className="creator-upload-rows">
+                {rows.length === 0 ? (
+                  <div className="creator-library-empty">
+                    {t('upload.noRowsHint', {
+                      defaultValue: '当前没有可入库的素材条目，可点击下方按钮新增一条。'
+                    })}
+                  </div>
+                ) : null}
                 {rows.map((row, idx) => (
                   <div
                     key={row.key}
@@ -217,7 +330,7 @@ export function UploadReverseModal({
                         size="icon"
                         className="creator-upload-row-remove"
                         aria-label={t('upload.removeRow') as string}
-                        onClick={() => onRemoveRow(row.key)}
+                        onClick={() => handleRemoveRow(row, idx)}
                         disabled={saving}
                       >
                         <Trash2 />
@@ -309,10 +422,11 @@ export function UploadReverseModal({
               {t('upload.cancel')}
             </Button>
             <Button
-              className="creator-preview-reedit"
+              className="creator-preview-reedit studio-action"
               size="sm"
+              underlay={<ControlGlass />}
               onClick={onSave}
-              disabled={saving}
+              disabled={saving || selectedCount === 0}
             >
               {saving ? (
                 <Loader2
@@ -322,7 +436,9 @@ export function UploadReverseModal({
               ) : (
                 <Save data-icon="inline-start" />
               )}
-              {t('upload.saveBatch', { count: selectedCount })}
+              {saving
+                ? t('upload.saving', { defaultValue: '保存中…' })
+                : t('upload.saveBatch', { count: selectedCount })}
             </Button>
           </div>
         </DialogFooter>

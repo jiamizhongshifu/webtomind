@@ -185,6 +185,13 @@ export function CreateDiscoveryPage() {
     setSearchParams(next);
   };
 
+  const clearAllDiscoverySearch = () => {
+    setQuery('');
+    if (uploadedImage || visualSearchQuery) {
+      cancelImageSearch();
+    }
+  };
+
   const selectDefaultMoodboard = (boardId: string) => {
     setSelectedMoodboardId(boardId);
     if (!user?.id) return;
@@ -820,11 +827,39 @@ export function CreateDiscoveryPage() {
         </section>
 
         <section className="create-v2-results" aria-busy={loading}>
-          <div className="discovery-gallery-tabs" role="tablist">
+          <div
+            className="discovery-gallery-tabs"
+            role="tablist"
+            onKeyDown={(event) => {
+              if (
+                event.key !== 'ArrowLeft' &&
+                event.key !== 'ArrowRight' &&
+                event.key !== 'Home' &&
+                event.key !== 'End'
+              ) {
+                return;
+              }
+              event.preventDefault();
+              const nextGallery =
+                event.key === 'Home'
+                  ? 'images'
+                  : event.key === 'End'
+                    ? 'moodboards'
+                    : activeGallery === 'images'
+                      ? 'moodboards'
+                      : 'images';
+              setGallery(nextGallery);
+              const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                '[role="tab"]'
+              );
+              tabs[nextGallery === 'images' ? 0 : 1]?.focus();
+            }}
+          >
             <button
               type="button"
               role="tab"
               aria-selected={activeGallery === 'images'}
+              tabIndex={activeGallery === 'images' ? 0 : -1}
               onClick={() => setGallery('images')}
             >
               <ImagePlus aria-hidden="true" />
@@ -834,6 +869,7 @@ export function CreateDiscoveryPage() {
               type="button"
               role="tab"
               aria-selected={activeGallery === 'moodboards'}
+              tabIndex={activeGallery === 'moodboards' ? 0 : -1}
               onClick={() => setGallery('moodboards')}
             >
               <BookImage aria-hidden="true" />
@@ -851,6 +887,8 @@ export function CreateDiscoveryPage() {
                 images={displayResult.images}
                 prefix={prefix}
                 isEnglish={isEnglish}
+                query={effectiveSearchQuery}
+                onClearSearch={clearAllDiscoverySearch}
                 moodboards={userMoodboards}
                 selectedMoodboardId={selectedMoodboardId}
                 savingImageId={savingImageId}
@@ -871,6 +909,8 @@ export function CreateDiscoveryPage() {
                 boards={displayResult.moodboards}
                 prefix={prefix}
                 isEnglish={isEnglish}
+                query={effectiveSearchQuery}
+                onClearSearch={clearAllDiscoverySearch}
                 savingId={savingMoodboardId}
                 usingId={usingMoodboardId}
                 savedIds={savedMoodboardIds}

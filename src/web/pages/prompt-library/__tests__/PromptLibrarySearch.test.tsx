@@ -21,6 +21,20 @@ describe('library search interaction isolation', () => {
     expect(onSearch).toHaveBeenCalledWith('portrait');
   });
 
+  it('focuses with slash and cancels only the draft on Escape', () => {
+    const onSearch = vi.fn();
+    render(<PromptLibrarySearch isZh query="海报" onSearch={onSearch} />);
+    const input = screen.getByRole('searchbox');
+    fireEvent.keyDown(window, { key: '/' });
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: '产品' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('海报');
+    expect(onSearch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('清除搜索'));
+    expect(onSearch).toHaveBeenCalledWith('');
+  });
+
   it('restores URL queries on navigation and supports clearing search', () => {
     const onSearch = vi.fn();
     const { rerender } = render(

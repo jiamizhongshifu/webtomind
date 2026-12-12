@@ -81,11 +81,14 @@
 }
 
 .prompt-browser-page .prompt-browser-header-actions {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding-top: 0;
 }
 
 .prompt-browser-page .prompt-browser-search-form {
+  min-width: 0;
   min-height: 52px;
   border: 1px solid var(--prompt-apple-line);
   border-radius: 17px;
@@ -109,6 +112,7 @@
 }
 
 .prompt-browser-page .prompt-browser-search-form input {
+  width: 0;
   height: 40px;
   padding-inline: 13px;
   color: var(--prompt-apple-ink);
@@ -1375,4 +1379,76 @@
   color: var(--prompt-apple-muted, #86868b);
   text-align: center;
   white-space: nowrap;
+}
+
+.prompt-browser-page .prompt-browser-search-form kbd {
+  margin-inline-end: 12px;
+  padding: 1px 7px;
+  border: 1px solid var(--prompt-apple-line-strong);
+  border-radius: 5px;
+  color: var(--prompt-apple-secondary);
+  font-size: 13px;
+}
+
+.prompt-browser-search-form input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.prompt-browser-page .prompt-browser-search-form button.prompt-search-clear {
+  min-width: 44px;
+  padding: 0;
+  color: var(--prompt-apple-secondary);
+  background: transparent;
+}
+
+.prompt-browser-page .prompt-browser-search-form button.prompt-search-clear:hover {
+  color: var(--prompt-apple-ink);
+  background: var(--prompt-apple-line);
+}
+
+.prompt-saved-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--prompt-apple-secondary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.prompt-undo {
+  position: fixed;
+  z-index: var(--z-product-toast);
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 2px 4px 2px 16px;
+  background: var(--prompt-apple-ink);
+  color: var(--prompt-apple-surface-solid);
+  border-radius: 14px;
+  box-shadow: var(--prompt-apple-shadow-control);
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.prompt-undo button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+}
+
+.prompt-undo button:first-of-type {
+  margin-left: 12px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .prompt-browser-page .prompt-browser-search-form kbd { display: none; }
+  .prompt-browser-page .prompt-browser-search-form input { font-size: 16px; }
+  .prompt-browser-page .prompt-browser-search-form button { height: 44px; }
 }

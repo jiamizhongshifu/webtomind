@@ -6,9 +6,9 @@
  * 用 key={asset.id} 保证切换素材时重新挂载、重置表单。
  */
 
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Save, Loader2 } from 'lucide-react';
+import { ImageOff, Save, Loader2 } from 'lucide-react';
 import { useUnsavedChanges } from '@/shared/ui/Dialog';
 import type {
   ImagePromptAsset,
@@ -31,6 +31,9 @@ import {
   Textarea
 } from '@/shared/ui';
 import { Field, FieldError, FieldLabel } from '@/shared/ui/radix/field';
+import { ControlGlass } from '../create-workspace/ControlGlass';
+
+const MAX_ASSET_TAGS = 6;
 
 interface SlotOption {
   id: ImagePromptSlot;
@@ -45,6 +48,13 @@ export interface AssetEditModalProps {
   onSave: (payload: UserPromptAssetSaveInput) => Promise<void>;
 }
 
+function parseAssetTags(value: string): string[] {
+  return value
+    .split(/[,，;；\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export function AssetEditModal({
   initialAsset,
   slots,
@@ -53,6 +63,7 @@ export function AssetEditModal({
   onSave
 }: AssetEditModalProps) {
   const { t } = useTranslation('imageCreate');
+  const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState(() => ({
     id: initialAsset.id,
     slot: initialAsset.slot,
@@ -66,8 +77,12 @@ export function AssetEditModal({
     tagsText: (initialAsset.tags || []).join(', '),
     thumbnailUrl: initialAsset.thumbnailUrl || ''
   }));
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const parsedTags = parseAssetTags(draft.tagsText);
+  const tagOverflowCount = Math.max(0, parsedTags.length - MAX_ASSET_TAGS);
 
   const baseline = {
     slot: initialAsset.slot,
@@ -101,16 +116,13 @@ export function AssetEditModal({
     const prompt = draft.prompt.trim();
     if (!prompt) {
       setError(t('upload.promptRequired') as string);
+      promptInputRef.current?.focus();
       return;
     }
     setSaving(true);
     setError('');
     try {
-      const tags = draft.tagsText
-        .split(/[,，;；\n]/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 6);
+      const tags = parsedTags.slice(0, MAX_ASSET_TAGS);
       await onSave({
         id: draft.id, // 带 id 走 upsert,更新现有行
         slot: draft.slot,
@@ -132,6 +144,14 @@ export function AssetEditModal({
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleFormKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || saving) return;
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      void handleSave();
     }
   };
 
@@ -158,67 +178,110 @@ export function AssetEditModal({
         <DialogHeader className="creator-edit-dialog-header">
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="creator-edit-dialog-body">
+        <div
+          className="creator-edit-dialog-body"
+          onKeyDown={handleFormKeyDown}
+        >
           <div className="creator-preview-body creator-edit-body">
             <div className="creator-preview-image">
-              {draft.thumbnailUrl ? (
-                <img src={draft.thumbnailUrl} alt="" />
+              {draft.thumbnailUrl && !thumbnailFailed ? (
+                <img
+                  src={draft.thumbnailUrl}
+                  alt={draft.title || title}
+                  onError={() => setThumbnailFailed(true)}
+                />
               ) : (
-                <div className="creator-preview-image-empty" />
+                <div className="creator-preview-image-empty creator-edit-thumb-fallback">
+                  <ImageOff size={22} aria-hidden="true" />
+                  <span>
+                    {draft.thumbnailUrl
+                      ? t('mine.thumbnailLoadFailed', {
+                          defaultValue: '预览图加载失败'
+                        })
+                      : t('mine.noThumbnail', { defaultValue: '暂无预览图' })}
+                  </span>
+                </div>
               )}
             </div>
             <div className="creator-preview-side creator-upload-form">
               <FieldError className="creator-error">{error}</FieldError>
               <div className="creator-edit-form">
                 <div className="creator-upload-row-head">
-                  <SelectRoot
-                    value={draft.slot}
-                    onValueChange={(value) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        slot: value as ImagePromptSlot
-                      }))
-                    }
-                    disabled={saving}
-                  >
-                    <SelectTrigger
-                      className="creator-upload-row-slot"
-                      aria-label={t('upload.fieldSlot') as string}
+                  <Field className="creator-upload-field">
+                    <FieldLabel
+                      className="creator-upload-field-label"
+                      htmlFor="asset-edit-slot"
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {slots.map((slot) => (
-                        <SelectItem key={slot.id} value={slot.id}>
-                          {getSlotLabel(slot.id)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </SelectRoot>
-                  <Input
-                    className="creator-upload-row-title"
-                    placeholder={t('upload.fieldTitle') as string}
-                    value={draft.title}
-                    onChange={(event) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        title: event.target.value
-                      }))
-                    }
-                    disabled={saving}
-                  />
-                  <Input
-                    className="creator-upload-row-subtitle"
-                    placeholder={t('upload.fieldSubtitle') as string}
-                    value={draft.subtitle}
-                    onChange={(event) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        subtitle: event.target.value
-                      }))
-                    }
-                    disabled={saving}
-                  />
+                      {t('upload.fieldSlot')}
+                    </FieldLabel>
+                    <SelectRoot
+                      value={draft.slot}
+                      onValueChange={(value) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          slot: value as ImagePromptSlot
+                        }))
+                      }
+                      disabled={saving}
+                    >
+                      <SelectTrigger
+                        id="asset-edit-slot"
+                        className="creator-upload-row-slot"
+                        aria-label={t('upload.fieldSlot') as string}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {slots.map((slot) => (
+                          <SelectItem key={slot.id} value={slot.id}>
+                            {getSlotLabel(slot.id)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </SelectRoot>
+                  </Field>
+                  <Field className="creator-upload-field">
+                    <FieldLabel
+                      className="creator-upload-field-label"
+                      htmlFor="asset-edit-title"
+                    >
+                      {t('upload.fieldTitle')}
+                    </FieldLabel>
+                    <Input
+                      id="asset-edit-title"
+                      className="creator-upload-row-title"
+                      placeholder={t('upload.fieldTitle') as string}
+                      value={draft.title}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          title: event.target.value
+                        }))
+                      }
+                      disabled={saving}
+                    />
+                  </Field>
+                  <Field className="creator-upload-field">
+                    <FieldLabel
+                      className="creator-upload-field-label"
+                      htmlFor="asset-edit-subtitle"
+                    >
+                      {t('upload.fieldSubtitle')}
+                    </FieldLabel>
+                    <Input
+                      id="asset-edit-subtitle"
+                      className="creator-upload-row-subtitle"
+                      placeholder={t('upload.fieldSubtitle') as string}
+                      value={draft.subtitle}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          subtitle: event.target.value
+                        }))
+                      }
+                      disabled={saving}
+                    />
+                  </Field>
                 </div>
                 <Field
                   className="creator-upload-field"
@@ -231,15 +294,18 @@ export function AssetEditModal({
                     {t('upload.fieldPrompt')}
                   </FieldLabel>
                   <Textarea
+                    ref={promptInputRef}
                     id="asset-edit-prompt"
                     rows={3}
                     value={draft.prompt}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      const nextPrompt = event.target.value;
                       setDraft((prev) => ({
                         ...prev,
-                        prompt: event.target.value
-                      }))
-                    }
+                        prompt: nextPrompt
+                      }));
+                      if (error && nextPrompt.trim()) setError('');
+                    }}
                     disabled={saving}
                     aria-invalid={Boolean(error)}
                   />
@@ -265,12 +331,20 @@ export function AssetEditModal({
                   />
                 </Field>
                 <Field className="creator-upload-field">
-                  <FieldLabel
-                    className="creator-upload-field-label"
-                    htmlFor="asset-edit-tags"
-                  >
-                    {t('upload.fieldTags')}
-                  </FieldLabel>
+                  <div className="creator-upload-field-head">
+                    <FieldLabel
+                      className="creator-upload-field-label"
+                      htmlFor="asset-edit-tags"
+                    >
+                      {t('upload.fieldTags')}
+                    </FieldLabel>
+                    <span
+                      className="creator-upload-field-count"
+                      data-overflow={tagOverflowCount > 0 || undefined}
+                    >
+                      {parsedTags.length} / {MAX_ASSET_TAGS}
+                    </span>
+                  </div>
                   <Input
                     id="asset-edit-tags"
                     value={draft.tagsText}
@@ -283,6 +357,14 @@ export function AssetEditModal({
                     }
                     disabled={saving}
                   />
+                  {tagOverflowCount > 0 ? (
+                    <p className="creator-upload-field-hint" role="status">
+                      {t('mine.editTagsLimitHint', {
+                        count: MAX_ASSET_TAGS,
+                        defaultValue: `最多保留前 ${MAX_ASSET_TAGS} 个标签`
+                      })}
+                    </p>
+                  ) : null}
                 </Field>
               </div>
             </div>
@@ -301,7 +383,8 @@ export function AssetEditModal({
             </Button>
             <Button
               type="button"
-              className="creator-upload-save"
+              className="creator-upload-save studio-action"
+              underlay={<ControlGlass />}
               onClick={() => void handleSave()}
               disabled={saving}
             >
@@ -310,7 +393,9 @@ export function AssetEditModal({
               ) : (
                 <Save size={16} />
               )}
-              {t('mine.editSave')}
+              {saving
+                ? t('upload.saving', { defaultValue: '保存中…' })
+                : t('mine.editSave')}
             </Button>
           </div>
         </DialogFooter>

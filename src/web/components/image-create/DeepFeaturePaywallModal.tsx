@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, Crown, Lock, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -5,6 +6,7 @@ import { Button } from '@/shared/ui';
 import { motionPresets } from '@/design/motion-presets';
 import { BeamCta } from '@/web/components/BeamCta';
 import { useOverlayBehavior } from '@/shared/ui';
+import { ControlGlass } from '../create-workspace/ControlGlass';
 import { trackEvent } from '../../lib/analytics';
 import unlockPromptCaseImage from '../../assets/create/unlock-prompt-case.webp';
 import { collapsePaywallReturnTo } from '@/shared/paywall-return-to';
@@ -167,6 +169,7 @@ export function DeepFeaturePaywallModal({
   );
   const pricingSource = getPricingSource(kind, source);
   const prefersReducedMotion = useReducedMotion();
+  const [visualFailed, setVisualFailed] = useState(false);
   const modalRef = useOverlayBehavior<HTMLElement>({
     open,
     onClose
@@ -242,12 +245,15 @@ export function DeepFeaturePaywallModal({
             }
           >
         <div className="deep-feature-paywall-visual" aria-hidden="true">
-          <img
-            src={unlockPromptCaseImage}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
+          {!visualFailed ? (
+            <img
+              src={unlockPromptCaseImage}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={() => setVisualFailed(true)}
+            />
+          ) : null}
         </div>
         <div className="deep-feature-paywall-copy">
           <Button
@@ -276,16 +282,26 @@ export function DeepFeaturePaywallModal({
             ))}
           </ul>
           <div className="deep-feature-paywall-actions">
+            <Button
+              type="button"
+              variant="outline"
+              className="deep-feature-paywall-secondary"
+              onClick={continuePreview}
+            >
+              {copy.later}
+            </Button>
             <BeamCta tone="warm">
-              <Button type="button" className="primary" onClick={goPricing}>
+              <Button
+                type="button"
+                className="primary studio-action"
+                underlay={<ControlGlass />}
+                onClick={goPricing}
+              >
                 <Lock data-icon="inline-start" />
                 {isAuthenticated ? copy.cta : copy.loginCta}
                 <ArrowRight data-icon="inline-end" />
               </Button>
             </BeamCta>
-            <Button type="button" variant="outline" onClick={continuePreview}>
-              {copy.later}
-            </Button>
           </div>
           <p className="deep-feature-paywall-footnote">{copy.footnote}</p>
         </div>

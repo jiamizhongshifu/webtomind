@@ -19,11 +19,6 @@
     opacity 150ms ease;
 }
 
-.creation-generate-button.is-labeled {
-  padding-right: 13px;
-}
-
-/* 合并积分预估后的发送按钮：左侧积分段 + 右侧圆形发送键，视觉上是一个整体。 */
 .creation-generate-button.has-estimate {
   padding-left: 12px;
 }
@@ -49,10 +44,6 @@
   color: var(--creation-credit-estimate-accent, #a78bfa);
 }
 
-.creation-generate-button.has-estimate .creation-generate-button-label {
-  padding-left: 2px;
-}
-
 .creation-generate-button-label {
   font-size: 13px;
   font-weight: 720;
@@ -61,33 +52,22 @@
 
 .creation-generate-button-surface {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  padding-inline: 10px;
+  gap: 5px;
+  height: 24px;
+  flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
-  color: #11100f;
-  background: #f7f6f3;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
-  transition:
-    transform 150ms ease,
-    background 150ms ease;
+  color: inherit;
+}
+
+.has-estimate .creation-generate-button-surface {
+  border-inline-start: 1px solid rgb(255 255 255 / 30%);
 }
 
 .creation-generate-button-surface svg {
   width: 16px;
   height: 16px;
-}
-
-.creation-generate-button:is(:hover, :focus-visible):not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.creation-generate-button:is(:hover, :focus-visible):not(:disabled)
-  .creation-generate-button-surface {
-  transform: translateY(-1px) scale(1.035);
-  background: #fff;
 }
 
 .creation-generate-button:focus-visible {
@@ -108,5 +88,17 @@
   .creation-generate-button,
   .creation-generate-button-surface {
     transition: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .creation-generate-button-surface {
+    padding-inline: 11px;
+  }
+
+  .creation-generate-button[aria-busy='false']
+    .creation-generate-button-surface
+    svg {
+    display: none;
   }
 }

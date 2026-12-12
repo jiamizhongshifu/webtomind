@@ -5,7 +5,7 @@ import { AssetEditModal } from '../AssetEditModal';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, options?: { defaultValue?: string }) => {
       const messages: Record<string, string> = {
         'mine.editSave': 'Save asset',
         'mine.editTagsPlaceholder': 'Comma separated tags',
@@ -23,7 +23,7 @@ vi.mock('react-i18next', () => ({
         'upload.untitled': 'Untitled'
       };
 
-      return messages[key] || key;
+      return messages[key] || options?.defaultValue || key;
     }
   })
 }));
@@ -136,5 +136,40 @@ describe('AssetEditModal', () => {
     expect(
       screen.getByRole('dialog', { name: 'Edit asset' })
     ).toBeInTheDocument();
+  });
+
+  it('saves via Cmd/Ctrl+Enter and warns when more than 6 tags are entered', async () => {
+    const { props } = renderAssetEditModal();
+    const tagsInput = screen.getByDisplayValue('portrait, clean');
+
+    fireEvent.change(tagsInput, {
+      target: { value: 'a, b, c, d, e, f, g' }
+    });
+    expect(screen.getByText('7 / 6')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('6');
+
+    fireEvent.keyDown(tagsInput, { key: 'Enter', metaKey: true });
+
+    await waitFor(() => {
+      expect(props.onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tags: ['a', 'b', 'c', 'd', 'e', 'f']
+        })
+      );
+    });
+  });
+
+  it('renders a clear fallback when the asset thumbnail fails to load', () => {
+    renderAssetEditModal({
+      initialAsset: {
+        ...baseAsset,
+        thumbnailUrl: 'https://cdn.example.com/broken.png'
+      }
+    });
+
+    const img = screen.getByRole('img', { name: 'Original title' });
+    fireEvent.error(img);
+
+    expect(screen.getByText('预览图加载失败')).toBeInTheDocument();
   });
 });

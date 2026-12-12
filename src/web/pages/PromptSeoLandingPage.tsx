@@ -1,3 +1,4 @@
+import { ControlGlass } from '@/web/components/create-workspace/ControlGlass';
 import {
   lazy,
   Suspense,
@@ -15,6 +16,7 @@ import {
   useNavigate,
   useParams
 } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { PromptLibrarySearch } from './prompt-library/PromptLibrarySearch';
 import {
   PROMPT_SEO_ALIASES,
@@ -1355,7 +1357,14 @@ export function PromptSeoLandingPage({
   const [publicRecipeAssets, setPublicRecipeAssets] = useState<
     ImagePromptAsset[]
   >(getLocalPublicImagePromptAssets);
-  const { favoriteIds, isFavorited, toggleFavorite } = usePromptCaseFavorites();
+  const {
+    favoriteIds,
+    isFavorited,
+    toggleFavorite,
+    removedId,
+    undoRemoval,
+    dismissRemoval
+  } = usePromptCaseFavorites();
   const copyToastTimerRef = useRef<number | null>(null);
   const shareCopyTimerRef = useRef<number | null>(null);
   const promptPreviewViewKeyRef = useRef('');
@@ -1372,11 +1381,37 @@ export function PromptSeoLandingPage({
   const [promptCaseAspectRatios, setPromptCaseAspectRatios] = useState<
     Record<string, string>
   >({});
-  const [favoritePromptCases, setFavoritePromptCases] = useState<PromptCase[]>(
-    []
+  const [savedCases, setSavedCases] = useState<{
+    locale: string;
+    items: Map<string, PromptCase | null>;
+  }>(() => ({ locale, items: new Map() }));
+  const favoritePromptCases = useMemo(
+    () =>
+      savedCases.locale === locale
+        ? favoriteIds.flatMap((id) => savedCases.items.get(id) ?? [])
+        : [],
+    [favoriteIds, savedCases, locale]
   );
-  const [favoritePromptCaseLoadState, setFavoritePromptCaseLoadState] =
-    useState<PromptCaseLoadState>('ready');
+  const missingFavoriteIds = useMemo(
+    () =>
+      isFavoritesPromptView
+        ? favoriteIds.filter(
+            (id) => savedCases.locale !== locale || !savedCases.items.has(id)
+          )
+        : [],
+    [isFavoritesPromptView, favoriteIds, savedCases, locale]
+  );
+  const favoritePromptCaseLoadState: PromptCaseLoadState =
+    missingFavoriteIds.length
+      ? 'loading'
+      : favoritePromptCases.length < favoriteIds.length
+        ? 'error'
+        : 'ready';
+  const retryFavorites = () =>
+    setSavedCases((current) => ({
+      locale: current.locale,
+      items: new Map([...current.items].filter(([, item]) => item))
+    }));
   const promptLibraryModelSlug =
     promptCaseTarget?.type === 'model'
       ? promptCaseTarget.slug
@@ -1638,18 +1673,20 @@ export function PromptSeoLandingPage({
   );
   const hasHiddenPromptCases =
     visiblePromptCases.length < sortedPromptCases.length;
-  const hasMorePromptCases = promptLibraryV2Enabled
-    ? isFavoritesPromptView
-      ? false
-      : hasHiddenPromptCases || promptLibraryCasesState.hasMore
-    : hasHiddenPromptCases;
+  const hasMorePromptCases =
+    hasHiddenPromptCases ||
+    (!isFavoritesPromptView &&
+      promptLibraryV2Enabled &&
+      promptLibraryCasesState.hasMore);
   const promptCaseDisplayTotal = isFavoritesPromptView
-    ? favoritePromptCases.length
+    ? sortedPromptCases.length
     : promptLibraryV2Enabled && promptLibraryCasesState.data
       ? promptLibraryCasesState.data.total
       : sortedPromptCases.length;
   const effectivePromptCaseLoadState = isFavoritesPromptView
-    ? favoritePromptCaseLoadState
+    ? favoritePromptCases.length
+      ? 'ready'
+      : favoritePromptCaseLoadState
     : activePromptCaseLoadState;
   const previewActiveRecipeAsset = useMemo(
     () =>
@@ -2108,19 +2145,22 @@ export function PromptSeoLandingPage({
         }
       ];
   const promptCaseStatusState =
-    isFavoritesPromptView &&
-    effectivePromptCaseLoadState === 'ready' &&
-    sortedPromptCases.length === 0
+    isFavoritesPromptView && !favoriteIds.length
       ? 'favorites-empty'
       : effectivePromptCaseLoadState === 'error'
         ? 'error'
         : effectivePromptCaseLoadState === 'ready' &&
-            activePromptCases.length === 0
-          ? 'empty'
+            activePromptSearchQuery &&
+            !sortedPromptCases.length
+          ? 'search-empty'
           : effectivePromptCaseLoadState === 'ready' &&
-              sortedPromptCases.length === 0
-            ? 'no-result'
-            : null;
+              !isFavoritesPromptView &&
+              activePromptCases.length === 0
+            ? 'empty'
+            : effectivePromptCaseLoadState === 'ready' &&
+                sortedPromptCases.length === 0
+              ? 'no-result'
+              : null;
   const isAllPromptCasesActive =
     activePromptFilter === 'all' &&
     !isFavoritesPromptView &&
@@ -2861,60 +2901,27 @@ export function PromptSeoLandingPage({
   }, [locale, promptCaseTarget, promptLibraryV2Enabled]);
 
   useEffect(() => {
+    if (!missingFavoriteIds.length) return;
     let cancelled = false;
-    const scheduleStateUpdate = (callback: () => void) => {
-      queueMicrotask(() => {
-        if (!cancelled) callback();
+    mapPromptCaseFavoriteIds(missingFavoriteIds, (id) =>
+      getPublicPromptCase(id, { locale, by: 'id' }).catch(() => null)
+    ).then((cases) => {
+      if (cancelled) return;
+      const items = new Map(
+        savedCases.locale === locale ? savedCases.items : []
+      );
+      cases.forEach((item, index) => {
+        items.set(
+          missingFavoriteIds[index],
+          item && getPromptCaseCover(item) ? item : null
+        );
       });
-    };
-
-    if (!isFavoritesPromptView) {
-      scheduleStateUpdate(() => {
-        setFavoritePromptCases([]);
-        setFavoritePromptCaseLoadState('ready');
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (favoriteIds.length === 0) {
-      scheduleStateUpdate(() => {
-        setFavoritePromptCases([]);
-        setFavoritePromptCaseLoadState('ready');
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    scheduleStateUpdate(() => setFavoritePromptCaseLoadState('loading'));
-    mapPromptCaseFavoriteIds(favoriteIds, (caseId) =>
-      getPublicPromptCase(caseId, { locale, by: 'id' }).catch((error) => {
-        console.warn('[PromptSeo] favorite prompt case unavailable:', {
-          caseId,
-          error
-        });
-        return null;
-      })
-    )
-      .then((cases) => {
-        if (cancelled) return;
-        const favoriteCases = cases.filter(Boolean) as PromptCase[];
-        setFavoritePromptCases(favoriteCases);
-        setFavoritePromptCaseLoadState('ready');
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.warn('[PromptSeo] favorite prompt cases unavailable:', error);
-        setFavoritePromptCases([]);
-        setFavoritePromptCaseLoadState('error');
-      });
-
+      setSavedCases({ locale, items });
+    });
     return () => {
       cancelled = true;
     };
-  }, [favoriteIds, isFavoritesPromptView, locale]);
+  }, [missingFavoriteIds, locale, savedCases]);
 
   useEffect(() => {
     if (promptLibraryV2Enabled) return;
@@ -3353,19 +3360,27 @@ export function PromptSeoLandingPage({
               {isZh ? 'PROMPT LIBRARY' : 'PROMPT LIBRARY'}
             </p>
             <div className="prompt-browser-title-row">
-              <h1>{title}</h1>
+              <h1>
+                {isFavoritesPromptView
+                  ? isZh
+                    ? '收藏案例'
+                    : 'Saved cases'
+                  : title}
+              </h1>
             </div>
-            <p>{subtitle}</p>
+            {!isFavoritesPromptView && <p>{subtitle}</p>}
           </div>
           <div className="prompt-browser-header-actions">
-            <PromptLibrarySortTabs
-              isZh={isZh}
-              items={promptSortTabs}
-              className="prompt-browser-sort-tabs-mobile"
-              ariaLabel={
-                isZh ? 'Prompt 排序（搜索区）' : 'Prompt sort near search'
-              }
-            />
+            {!isFavoritesPromptView && (
+              <PromptLibrarySortTabs
+                isZh={isZh}
+                items={promptSortTabs}
+                className="prompt-browser-sort-tabs-mobile"
+                ariaLabel={
+                  isZh ? 'Prompt 排序（搜索区）' : 'Prompt sort near search'
+                }
+              />
+            )}
             {currentPage?.type === 'model' &&
               currentPage.slug === 'gpt-image-2' && (
                 <Link
@@ -3415,6 +3430,7 @@ export function PromptSeoLandingPage({
               </Link>
             ) : null}
             <PromptLibrarySearch
+              favorites={isFavoritesPromptView}
               key={activePromptSearchQuery}
               query={activePromptSearchQuery}
               isZh={isZh}
@@ -3424,12 +3440,18 @@ export function PromptSeoLandingPage({
         </header>
 
         <>
-          <PromptLibraryNavigation
-            isZh={isZh}
-            modelItems={promptModelItems}
-            tagItems={promptTagItems}
-            sortItems={promptSortTabs}
-          />
+          {isFavoritesPromptView ? (
+            <Link className="prompt-saved-back" to={allPromptCasesHref}>
+              {isZh ? '返回案例库' : 'Back to library'}
+            </Link>
+          ) : (
+            <PromptLibraryNavigation
+              isZh={isZh}
+              modelItems={promptModelItems}
+              tagItems={promptTagItems}
+              sortItems={promptSortTabs}
+            />
+          )}
 
           {usesSourcePromptCases && (
             <p className="prompt-browser-source-note">
@@ -3454,6 +3476,37 @@ export function PromptSeoLandingPage({
             </div>
           ) : null}
 
+          {removedId && !previewCase && (
+            <div className="prompt-undo" role="status">
+              <span>{isZh ? '已取消收藏' : 'Removed from saved cases'}</span>
+              <button
+                type="button"
+                className="studio-choice"
+                data-glass-host=""
+                onClick={undoRemoval}
+              >
+                <ControlGlass />
+                {isZh ? '撤销' : 'Undo'}
+              </button>
+              <button
+                type="button"
+                onClick={dismissRemoval}
+                aria-label={isZh ? '关闭提示' : 'Dismiss'}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {isFavoritesPromptView &&
+            favoritePromptCases.length > 0 &&
+            favoritePromptCaseLoadState === 'error' && (
+              <div className="prompt-browser-refresh-error" role="status">
+                {isZh ? '部分收藏未能加载' : 'Some saved cases could not load'}
+                <button type="button" onClick={retryFavorites}>
+                  {isZh ? '重试' : 'Retry'}
+                </button>
+              </div>
+            )}
           <PromptLibraryMasonry
             ref={promptBrowserMasonryRef}
             isZh={isZh}
@@ -3485,10 +3538,13 @@ export function PromptSeoLandingPage({
               promptLibraryCasesState.isRefreshing
             }
             onLoadMore={loadMorePromptCases}
+            onClearSearch={() => handlePromptCaseSearchSubmit('')}
             onRetry={
-              !isFavoritesPromptView && promptLibraryV2Enabled
-                ? promptLibraryCasesState.retry
-                : undefined
+              isFavoritesPromptView
+                ? retryFavorites
+                : promptLibraryV2Enabled
+                  ? promptLibraryCasesState.retry
+                  : undefined
             }
             loadMoreRef={promptCaseLoadMoreRef}
             visibleCount={visiblePromptCases.length}
