@@ -79,7 +79,9 @@ describe('single activation journey contract', () => {
   });
 
   it('surfaces the dynamic total cost inside the merged generate control', () => {
-    expect(studioComposer).toContain("label={\n                isProcessing\n                  ? '处理中'\n                  : firstCreationMode\n                    ? '生成第一张'\n                    : '生成'\n              }");
+    expect(studioComposer).toContain(
+      "label={\n                uploading\n                  ? '上传中'\n                  : isProcessing\n                    ? '处理中'\n                    : firstCreationMode\n                      ? '生成第一张'\n                      : '生成'\n              }"
+    );
     expect(studioComposer).toContain('<CreationCreditEstimate');
     expect(studioComposer).toContain('unit="total"');
     expect(studioComposer).toContain('${estimatedCost} 积分');

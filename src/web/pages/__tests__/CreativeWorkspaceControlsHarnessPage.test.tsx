@@ -251,7 +251,7 @@ describe('CreativeWorkspaceControlsHarnessPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Re-edit' })).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Open video' })
+      screen.getByRole('button', { name: 'Open tab' })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Download video' })
