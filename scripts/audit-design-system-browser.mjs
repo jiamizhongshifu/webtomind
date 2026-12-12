@@ -111,11 +111,25 @@ try {
         await input.fill('图像');
         await page.keyboard.press('Tab');
         assert.ok(
+          await dialog.evaluate((element) =>
+            element.contains(document.activeElement)
+          )
+        );
+        await page.keyboard.press('Tab');
+        assert.ok(
+          await dialog.evaluate((element) =>
+            element.contains(document.activeElement)
+          )
+        );
+        await page.keyboard.press('Tab');
+        assert.ok(
           await input.evaluate((element) => element === document.activeElement)
         );
         await page.keyboard.press('Shift+Tab');
         assert.ok(
-          await input.evaluate((element) => element === document.activeElement)
+          await dialog.evaluate((element) =>
+            element.contains(document.activeElement)
+          )
         );
         await page.screenshot({
           path: path.join(out, `commands-${width}-${theme}.png`)

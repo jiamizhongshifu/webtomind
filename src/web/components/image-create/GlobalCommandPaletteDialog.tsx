@@ -143,7 +143,7 @@ export function GlobalCommandPaletteDialog({
         <Search size={19} aria-hidden="true" />
         <Command.Input
           ref={input}
-          autoFocus
+          data-initial-focus="true"
           value={search}
           onValueChange={setSearch}
           placeholder={
