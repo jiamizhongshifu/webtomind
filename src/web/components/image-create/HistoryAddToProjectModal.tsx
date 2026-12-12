@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/shared/ui/radix/dialog';
-import { Input } from '@/shared/ui/radix/input';
+import { Input } from '@/shared/ui';
 
 interface HistoryAddToProjectModalProps {
   open: boolean;
