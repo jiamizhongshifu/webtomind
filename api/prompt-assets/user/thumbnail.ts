@@ -1,3 +1,8 @@
+import {
+  createMediaStorageAdapters, downloadMediaObject, getVariantRecord, locatorFromRecord,
+  getLegacyVariantLocator
+} from '../../utils/media-storage/index.js';
+import { putPublicMedia } from '../../utils/media-storage/public-media.js';
 /**
  * 把一次 /api/image/generate 的产出图作为某张个人素材的新缩略图。
  *
@@ -74,7 +79,7 @@ export async function handleThumbnailRequest(
   // 1. 确认 generation 属于当前用户，拿 bucket/path
   const { data: generation, error: genError } = await admin
     .from('image_generations')
-    .select('id, user_id, metadata')
+    .select('id, user_id, metadata, image_url')
     .eq('id', generationId)
     .eq('user_id', userId)
     .maybeSingle();
@@ -85,63 +90,32 @@ export async function handleThumbnailRequest(
   if (!generation) {
     return jsonResponse({ error: '生图记录不存在或无权访问' }, 404);
   }
-  const meta = (generation.metadata || {}) as Record<string, unknown>;
-  const sourceBucket =
-    typeof meta.storageBucket === 'string' ? meta.storageBucket : null;
-  const sourcePath =
-    typeof meta.storagePath === 'string' ? meta.storagePath : null;
-  if (!sourceBucket || !sourcePath) {
-    return jsonResponse({ error: '该生图记录未保留存储路径' }, 400);
-  }
+  const legacy = getLegacyVariantLocator(generation.metadata, 'original', generation.image_url);
+  const record = getVariantRecord(generation.metadata, 'original') || legacy;
+  if (!record) return jsonResponse({ error: '该生图记录未保留存储路径' }, 400);
 
-  // 2. 用 service role 下载私有 bucket 的图
-  const { data: blob, error: downloadError } = await admin.storage
-    .from(sourceBucket)
-    .download(sourcePath);
-  if (downloadError || !blob) {
-    console.error(
-      '[PromptAssetThumbnail] download failed:',
-      downloadError
-    );
-    return jsonResponse({ error: '原图下载失败' }, 500);
-  }
-  const arrayBuf = await blob.arrayBuffer();
-  const bytes = new Uint8Array(arrayBuf);
+  const bytes = await downloadMediaObject(
+    createMediaStorageAdapters({ supabase: admin, defaultBucket: record.bucket }),
+    record, legacy
+  );
+  if (!bytes) return jsonResponse({ error: '原图下载失败' }, 500);
 
-  // 3. 上传到公共 bucket
-  const ext = detectExtensionFromPath(sourcePath);
-  const destPath = buildPromptAssetStoragePath({
-    userId,
-    extension: ext,
-    prefix: 'thumb-'
+  const ext = detectExtensionFromPath(record.key);
+  const destPath = buildPromptAssetStoragePath({ userId, extension: ext, prefix: 'thumb-' });
+  const contentType = ('contentType' in record && typeof record.contentType === 'string')
+    ? record.contentType : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+  const uploaded = await putPublicMedia(admin, publicBucket, {
+    key: destPath, body: bytes, contentType
+  }, new URL(request.url).origin).catch((error: unknown) => {
+    console.error('[PromptAssetThumbnail] upload failed:', error);
+    return null;
   });
-  const contentType = blob.type || `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-  const { error: uploadError } = await admin.storage
-    .from(publicBucket)
-    .upload(destPath, bytes, {
-      contentType,
-      cacheControl: '31536000',
-      upsert: false
-    });
-  if (uploadError) {
-    console.error('[PromptAssetThumbnail] upload failed:', uploadError);
-    return jsonResponse(
-      { error: `缩略图上传失败: ${uploadError.message}` },
-      500
-    );
-  }
-  const { data: publicData } = admin.storage
-    .from(publicBucket)
-    .getPublicUrl(destPath);
-  const newThumbnailUrl = publicData?.publicUrl;
-  if (!newThumbnailUrl) {
-    return jsonResponse({ error: '缩略图无 public URL' }, 500);
-  }
+  if (!uploaded) return jsonResponse({ error: '缩略图上传失败' }, 500);
 
   // 4. 更新素材（必须 owner_user_id = userId 才能写）
   const { data: updated, error: updateError } = await admin
     .from('prompt_assets')
-    .update({ thumbnail_url: newThumbnailUrl })
+    .update({ thumbnail_url: uploaded.url })
     .eq('id', assetId)
     .eq('owner_user_id', userId)
     .select(
@@ -154,10 +128,9 @@ export async function handleThumbnailRequest(
       updateError
     );
     // 回滚：删掉刚上传的新图，避免存储泄露
-    await admin.storage
-      .from(publicBucket)
-      .remove([destPath])
-      .catch(() => undefined);
+    const adapters = createMediaStorageAdapters({ supabase: admin, defaultBucket: publicBucket });
+    await adapters[uploaded.record.provider]?.deleteObjects([locatorFromRecord(uploaded.record)])
+      .catch(console.error);
     return jsonResponse(
       { error: '素材不存在或更新失败', detail: updateError?.message },
       500

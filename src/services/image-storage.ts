@@ -4,12 +4,8 @@
  */
 
 import { getSupabase } from '@/services/supabase-client';
-import {
-  BUCKET_NAME,
-  generateStoragePath,
-  parseDataUrl as parseDataUrlUtil,
-  getDefaultUploadOptions
-} from '@/utils/storage-utils';
+import { getApiBaseUrl } from '@/utils/env';
+import { parseDataUrl as parseDataUrlUtil } from '@/utils/storage-utils';
 import { createLogger } from '@/utils/logger';
 
 const log = createLogger('ImageStorage');
@@ -31,39 +27,50 @@ function markStorageFailureCooldown(error: unknown): void {
   );
 }
 
+async function getBrowserAccessToken(): Promise<string | null> {
+  const supabase = getSupabase();
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token || null;
+}
+
 async function uploadBlobToStorage(
   blob: Blob,
   mimeType: string,
-  userId?: string,
+  _userId?: string,
   originalName?: string,
   logTag: 'FileStorage' | 'ImageStorage' = 'FileStorage'
 ): Promise<string> {
-  const supabase = getSupabase();
-  const filePath = generateStoragePath(userId, mimeType, originalName);
-
-  log.info(`[${logTag}] Uploading file to:`, filePath);
-
-  const uploadOptions = getDefaultUploadOptions(mimeType);
-  const { data, error } = await supabase.storage
-    .from(BUCKET_NAME)
-    .upload(filePath, blob, uploadOptions);
-
-  if (error) {
-    log.error(`[${logTag}] Upload failed:`, error);
-    throw new Error(
-      `${logTag === 'FileStorage' ? '??' : '??'}????: ${error.message}`
-    );
+  const token = await getBrowserAccessToken();
+  if (!token) {
+    throw new Error('请先登录');
   }
 
-  log.info(`[${logTag}] Upload successful:`, data.path);
+  const uploadUrl = new URL('/api/media/upload', getApiBaseUrl());
+  if (originalName) {
+    uploadUrl.searchParams.set('name', originalName);
+  }
 
-  const { data: urlData } = supabase.storage
-    .from(BUCKET_NAME)
-    .getPublicUrl(filePath);
+  log.info(`[${logTag}] Uploading file through media API`);
 
-  log.info(`[${logTag}] Public URL:`, urlData.publicUrl);
+  const response = await fetch(uploadUrl.toString(), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': mimeType || 'application/octet-stream'
+    },
+    body: blob
+  });
+  const result = (await response.json().catch(() => ({}))) as {
+    url?: string;
+    error?: string;
+  };
+  if (!response.ok || !result.url) {
+    log.error(`[${logTag}] Upload failed:`, result.error || response.status);
+    throw new Error(result.error || '文件上传失败');
+  }
 
-  return urlData.publicUrl;
+  log.info(`[${logTag}] Upload successful:`, result.url);
+  return result.url;
 }
 
 export async function uploadBrowserFileToStorage(

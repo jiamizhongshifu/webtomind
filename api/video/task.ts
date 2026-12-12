@@ -6,6 +6,7 @@ import {
 } from '../utils/auth.js';
 import {
   buildClientMediaUrls,
+  buildMediaMetadata,
   createMediaStorageAdapters
 } from '../utils/media-storage/index.js';
 import {
@@ -16,6 +17,8 @@ import {
   type ArkVideoStatusResult
 } from '../../src/shared/ark-video-api.js';
 import { describeVideoTaskFailure } from '../../src/shared/video-task-failure.js';
+
+import { getGeneratedVideoBucket, storeProviderVideo, VIDEO_SIGNED_URL_EXPIRES_IN, videoMediaMetadata } from './storage.js';
 
 export const config = { runtime: 'edge' };
 
@@ -61,13 +64,6 @@ interface VideoGenerationRecord {
   created_at: string;
 }
 
-const VIDEO_SIGNED_URL_EXPIRES_IN = 60 * 60 * 24;
-
-function getGeneratedVideoBucket(): string {
-  return typeof process !== 'undefined'
-    ? process.env.GENERATED_VIDEO_BUCKET || 'user-generated-videos'
-    : 'user-generated-videos';
-}
 
 function jsonResponse(
   data: unknown,
@@ -184,78 +180,6 @@ async function refundVideoCredit(
   return (data as { success?: boolean } | null)?.success !== false;
 }
 
-function getVideoExtension(
-  contentType: string | null,
-  fallback: unknown
-): string {
-  if (contentType?.includes('webm')) return 'webm';
-  if (contentType?.includes('quicktime')) return 'mov';
-  if (fallback === 'webm') return 'webm';
-  if (fallback === 'mov') return 'mov';
-  return 'mp4';
-}
-
-async function storeProviderVideo(
-  sb: SupabaseClient,
-  task: VideoGenerationTaskRecord,
-  videoUrl: string
-): Promise<{
-  bucket: string;
-  path: string;
-  signedUrl: string;
-  byteSize: number;
-}> {
-  const response = await fetch(videoUrl);
-  if (!response.ok) {
-    throw new Error(
-      `Provider video download failed with status ${response.status}`
-    );
-  }
-
-  const contentType =
-    response.headers.get('content-type') ||
-    (getRequestRecord(task).outputFormat === 'mov'
-      ? 'video/quicktime'
-      : getRequestRecord(task).outputFormat === 'webm'
-        ? 'video/webm'
-        : 'video/mp4');
-  const bytes = await response.arrayBuffer();
-  const extension = getVideoExtension(
-    contentType,
-    getRequestRecord(task).outputFormat
-  );
-  const storagePath = `${task.user_id}/${task.id}/${crypto.randomUUID()}.${extension}`;
-
-  const { error: uploadError } = await sb.storage
-    .from(getGeneratedVideoBucket())
-    .upload(storagePath, new Blob([bytes], { type: contentType }), {
-      contentType,
-      upsert: false
-    });
-
-  if (uploadError) {
-    throw new Error(`Video storage upload failed: ${uploadError.message}`);
-  }
-
-  const { data, error: signedUrlError } = await sb.storage
-    .from(getGeneratedVideoBucket())
-    .createSignedUrl(storagePath, VIDEO_SIGNED_URL_EXPIRES_IN);
-
-  if (signedUrlError || !data?.signedUrl) {
-    await sb.storage.from(getGeneratedVideoBucket()).remove([storagePath]);
-    throw new Error(
-      `Video signed URL failed: ${signedUrlError?.message || 'empty URL'}`
-    );
-  }
-
-  return {
-    bucket: getGeneratedVideoBucket(),
-    path: storagePath,
-    signedUrl: data.signedUrl,
-    byteSize: bytes.byteLength
-  };
-}
-
 async function signVideoGeneration(
   sb: SupabaseClient,
   generation: VideoGenerationRecord
@@ -265,7 +189,7 @@ async function signVideoGeneration(
       supabase: sb,
       defaultBucket: generation.storage_bucket || getGeneratedVideoBucket()
     }),
-    generation.metadata,
+    videoMediaMetadata(generation),
     VIDEO_SIGNED_URL_EXPIRES_IN,
     { videoUrl: generation.video_url, posterUrl: generation.poster_url }
   );
@@ -331,27 +255,31 @@ async function finalizeCompletedTask(
       aspect_ratio:
         typeof request.aspectRatio === 'string' ? request.aspectRatio : null,
       duration: typeof request.duration === 'number' ? request.duration : null,
-      storage_bucket: stored.bucket,
-      storage_path: stored.path,
+      storage_bucket: stored.record.bucket,
+      storage_path: stored.record.key,
       byte_size: stored.byteSize,
-      metadata: {
-        source: 'video_create_page',
-        requestedModel: request.model,
-        requestedApiModel: request.apiModel,
-        referenceImageIds: request.referenceImageIds,
-        referenceImageUrls: request.referenceImageUrls,
-        referenceVideoUrls: request.referenceVideoUrls,
-        referenceAudioUrls: request.referenceAudioUrls,
-        firstFrameUrl: request.firstFrameUrl,
-        lastFrameUrl: request.lastFrameUrl,
-        watermark: request.watermark,
-        webSearch: request.webSearch,
-        outputFormat: request.outputFormat,
-        providerStatus: providerStatus.raw,
-        ...(providerStatus.completionTokens !== undefined
-          ? { completionTokens: providerStatus.completionTokens }
-          : {})
-      }
+      metadata: buildMediaMetadata({
+        storageProvider: stored.record.provider,
+        original: stored.record,
+        existing: {
+          source: 'video_create_page',
+          requestedModel: request.model,
+          requestedApiModel: request.apiModel,
+          referenceImageIds: request.referenceImageIds,
+          referenceImageUrls: request.referenceImageUrls,
+          referenceVideoUrls: request.referenceVideoUrls,
+          referenceAudioUrls: request.referenceAudioUrls,
+          firstFrameUrl: request.firstFrameUrl,
+          lastFrameUrl: request.lastFrameUrl,
+          watermark: request.watermark,
+          webSearch: request.webSearch,
+          outputFormat: request.outputFormat,
+          providerStatus: providerStatus.raw,
+          ...(providerStatus.completionTokens !== undefined
+            ? { completionTokens: providerStatus.completionTokens }
+            : {})
+        }
+      })
     })
     .select('*')
     .single();

@@ -1,3 +1,4 @@
+import { getGeneratedVideoBucket, VIDEO_SIGNED_URL_EXPIRES_IN, videoMediaMetadata } from './storage.js';
 import {
   getCorsHeadersForRequest,
   getSupabaseAdmin,
@@ -29,7 +30,6 @@ interface VideoGenerationRecord {
   created_at: string;
 }
 
-const VIDEO_SIGNED_URL_EXPIRES_IN = 60 * 60 * 24;
 
 function jsonResponse(
   data: unknown,
@@ -54,9 +54,9 @@ async function mapVideoGeneration(record: VideoGenerationRecord) {
     const mediaUrls = await buildClientMediaUrls(
       createMediaStorageAdapters({
         supabase: sb,
-        defaultBucket: record.storage_bucket || 'user-generated-videos'
+        defaultBucket: record.storage_bucket || getGeneratedVideoBucket()
       }),
-      record.metadata,
+      videoMediaMetadata(record),
       VIDEO_SIGNED_URL_EXPIRES_IN,
       { videoUrl, posterUrl }
     );

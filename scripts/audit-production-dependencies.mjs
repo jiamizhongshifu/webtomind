@@ -4,6 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 const NON_APPLICABLE_ADVISORIES = new Map([
   [
+    'GHSA-6jcc-5g8w-32mx',
+    {
+      moduleName: 'i18next',
+      reason:
+        'GHSA-6jcc-5g8w-32mx only affects addResourceBundle(..., deep: true, overwrite: true) with attacker-controlled resource data; this app never calls addResourceBundle and only loads static bundled locales via a custom backend. Exemption fails closed if addResourceBundle appears. Patched release requires i18next >= 26.3.4 (major bump).'
+    }
+  ],
+  [
     'GHSA-qwww-vcr4-c8h2',
     {
       moduleName: 'react-router',
@@ -41,6 +49,10 @@ const IMAGE_SIZE_USAGE_PATTERNS = [
   /from\s+['"]image-size['"]/u,
   /import\s*\(\s*['"]image-size['"]\s*\)/u,
   /require\(\s*['"]image-size['"]\s*\)/u
+];
+
+const I18NEXT_ADD_RESOURCE_BUNDLE_PATTERNS = [
+  /\baddResourceBundle\s*\(/u
 ];
 
 const AUDIT_SOURCE_PREFIXES = [
@@ -112,9 +124,18 @@ export function findImageSizeSignalsInFiles(files) {
   return findSignalsInFiles(files, IMAGE_SIZE_USAGE_PATTERNS);
 }
 
+export function findI18nextAddResourceBundleSignalsInFiles(files) {
+  return findSignalsInFiles(files, I18NEXT_ADD_RESOURCE_BUNDLE_PATTERNS);
+}
+
 export function evaluateAuditReport(
   report,
-  { rscSignals = [], imageSizeSignals = [], auditLevel = 'moderate' } = {}
+  {
+    rscSignals = [],
+    imageSizeSignals = [],
+    i18nextAddResourceBundleSignals = [],
+    auditLevel = 'moderate'
+  } = {}
 ) {
   const advisories = Object.values(report?.advisories || {}).filter((advisory) =>
     meetsAuditLevel(advisory?.severity, auditLevel)
@@ -129,7 +150,9 @@ export function evaluateAuditReport(
       exemption && advisory?.module_name === exemption.moduleName;
     const exemptionBlocked =
       (exemption?.moduleName === 'react-router' && rscSignals.length > 0) ||
-      (exemption?.moduleName === 'image-size' && imageSizeSignals.length > 0);
+      (exemption?.moduleName === 'image-size' && imageSizeSignals.length > 0) ||
+      (exemption?.moduleName === 'i18next' &&
+        i18nextAddResourceBundleSignals.length > 0);
 
     if (matchesExemption && !exemptionBlocked) {
       ignored.push({ advisory, reason: exemption.reason });
@@ -142,7 +165,9 @@ export function evaluateAuditReport(
         matchesExemption && exemptionBlocked
           ? exemption.moduleName === 'image-size'
             ? `image-size usage guard found: ${imageSizeSignals.join(', ')}`
-            : `RSC usage guard found: ${rscSignals.join(', ')}`
+            : exemption.moduleName === 'i18next'
+              ? `i18next addResourceBundle usage guard found: ${i18nextAddResourceBundleSignals.join(', ')}`
+              : `RSC usage guard found: ${rscSignals.join(', ')}`
           : ''
     });
   }
@@ -209,7 +234,13 @@ export function runAudit({ cwd = process.cwd() } = {}) {
   const auditSources = readTrackedAuditSources(cwd);
   const rscSignals = findRscSignalsInFiles(auditSources);
   const imageSizeSignals = findImageSizeSignalsInFiles(auditSources);
-  const result = evaluateAuditReport(report, { rscSignals, imageSizeSignals });
+  const i18nextAddResourceBundleSignals =
+    findI18nextAddResourceBundleSignalsInFiles(auditSources);
+  const result = evaluateAuditReport(report, {
+    rscSignals,
+    imageSizeSignals,
+    i18nextAddResourceBundleSignals
+  });
 
   for (const item of result.ignored) {
     console.warn(`IGNORED ${renderAdvisory(item.advisory)}`);

@@ -8,6 +8,16 @@ import {
   VIDEO_REFERENCE_MEDIA_LIMITS,
   VIDEO_REFERENCE_MIME_TYPES
 } from '../../../src/shared/video-reference-media-rules.js';
+import {
+  createMediaStorageAdapter,
+  createMediaStorageAdapters,
+  getMediaStorageProviderPreference,
+  signMediaObject
+} from '../../utils/media-storage/index.js';
+import {
+  getR2MediaBucketName,
+  getRuntimeR2BucketBinding
+} from '../../utils/media-storage/r2-binding-storage.js';
 
 export const config = { runtime: 'edge' };
 
@@ -60,6 +70,14 @@ function createReferencePath(
   )}`;
 }
 
+function isSafeObjectPath(filePath: string): boolean {
+  return (
+    Boolean(filePath) &&
+    !filePath.includes('\\') &&
+    filePath.split('/').every((part) => part && part !== '.' && part !== '..')
+  );
+}
+
 function validateMediaInput(input: {
   mediaType?: string;
   mimeType?: string;
@@ -110,13 +128,132 @@ function validateMediaInput(input: {
   return { ok: true, mediaType, mimeType };
 }
 
+function limitStream(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number
+): ReadableStream<Uint8Array> {
+  let total = 0;
+  return stream.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        total += chunk.byteLength;
+        if (total > maxBytes) {
+          controller.error(new Error('reference media exceeds size limit'));
+          return;
+        }
+        controller.enqueue(chunk);
+      }
+    })
+  );
+}
+
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number
+): Promise<Uint8Array> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error('reference media exceeds size limit');
+  }
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (
+    let result = await reader.read();
+    !result.done;
+    result = await reader.read()
+  ) {
+    const value = result.value;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel('reference media exceeds size limit').catch(() => undefined);
+      throw new Error('reference media exceeds size limit');
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
+async function storeReferenceUpload(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  bucket: string,
+  filePath: string,
+  request: Request,
+  contentType: string,
+  maxBytes: number
+): Promise<{ provider: 'r2' | 'supabase'; bucket: string }> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error('reference media exceeds size limit');
+  }
+
+  const preference = getMediaStorageProviderPreference();
+  const binding = getRuntimeR2BucketBinding();
+  if ((preference === 'r2' || preference === 'dual') && binding && request.body) {
+    await binding.put(filePath, limitStream(request.body, maxBytes), {
+      httpMetadata: {
+        contentType,
+        cacheControl: '31536000'
+      }
+    });
+    return { provider: 'r2', bucket: getR2MediaBucketName() };
+  }
+
+  const bytes = await readBodyWithLimit(request, maxBytes);
+  if (!bytes.byteLength) {
+    throw new Error('empty reference media');
+  }
+  const storage = createMediaStorageAdapter({ supabase, defaultBucket: bucket });
+  const record = await storage.putObject({
+    key: filePath,
+    body: bytes,
+    contentType,
+    cacheControl: '31536000',
+    byteSize: bytes.byteLength
+  });
+  return { provider: record.provider, bucket: record.bucket };
+}
+
+async function signReferenceRead(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  bucket: string,
+  filePath: string,
+  storedProvider: 'r2' | 'supabase'
+): Promise<string | null> {
+  const adapters = createMediaStorageAdapters({
+    supabase,
+    defaultBucket: bucket
+  });
+  const legacy = {
+    provider: 'supabase' as const,
+    bucket,
+    key: filePath
+  };
+  const locator =
+    storedProvider === 'r2'
+      ? {
+          provider: 'r2' as const,
+          bucket: getR2MediaBucketName(),
+          key: filePath
+        }
+      : legacy;
+  return signMediaObject(adapters, locator, SIGNED_URL_EXPIRES_IN_SECONDS, {
+    legacyLocator: legacy
+  });
+}
+
 export default async function handler(request: Request): Promise<Response> {
   const corsHeaders = getCorsHeadersForRequest(request);
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders });
-  }
-  if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, corsHeaders, 405);
   }
 
   const userId = await getUserIdFromRequest(request);
@@ -128,6 +265,69 @@ export default async function handler(request: Request): Promise<Response> {
     return jsonResponse({ error: '素材存储服务未配置' }, corsHeaders, 503);
   }
 
+  const bucket = getReferenceBucket();
+
+  if (request.method === 'PUT') {
+    const url = new URL(request.url);
+    const filePath = url.searchParams.get('filePath') || '';
+    const mediaTypeParam = url.searchParams.get('mediaType') || '';
+    const mediaType =
+      mediaTypeParam === 'video' || mediaTypeParam === 'audio'
+        ? mediaTypeParam
+        : null;
+    if (
+      !mediaType ||
+      !isSafeObjectPath(filePath) ||
+      !filePath.startsWith(getUserPathPrefix(userId))
+    ) {
+      return jsonResponse({ error: '参考素材路径无效' }, corsHeaders, 403);
+    }
+    const contentType = (request.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    const supported =
+      mediaType === 'video'
+        ? VIDEO_MIME_TYPES.has(contentType)
+        : AUDIO_MIME_TYPES.has(contentType);
+    if (!supported) {
+      return jsonResponse({ error: '参考素材类型不支持。' }, corsHeaders, 400);
+    }
+    const maxBytes = VIDEO_REFERENCE_MEDIA_LIMITS.fileBytes[mediaType];
+    try {
+      const stored = await storeReferenceUpload(
+        supabase,
+        bucket,
+        filePath,
+        request,
+        contentType,
+        maxBytes
+      );
+      return jsonResponse(
+        {
+          success: true,
+          filePath,
+          bucket: stored.bucket,
+          storageProvider: stored.provider
+        },
+        corsHeaders
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const tooLarge = message.includes('exceeds size limit');
+      console.error('[VideoReferenceUpload] put failed:', error);
+      return jsonResponse(
+        { error: tooLarge ? '参考素材超过大小限制。' : '参考素材上传失败。' },
+        corsHeaders,
+        tooLarge ? 413 : 500
+      );
+    }
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, corsHeaders, 405);
+  }
+
   const body = (await request.json().catch(() => ({}))) as {
     action?: 'prepare' | 'complete';
     mediaType?: string;
@@ -136,19 +336,28 @@ export default async function handler(request: Request): Promise<Response> {
     filePath?: string;
   };
   const action = body.action || 'prepare';
-  const bucket = getReferenceBucket();
 
   if (action === 'complete') {
     const filePath = String(body.filePath || '');
-    if (!filePath.startsWith(getUserPathPrefix(userId))) {
+    if (
+      !isSafeObjectPath(filePath) ||
+      !filePath.startsWith(getUserPathPrefix(userId))
+    ) {
       return jsonResponse({ error: '参考素材路径无效' }, corsHeaders, 403);
     }
-    const { data, error } = await supabase.storage
-      .from(bucket)
-      .createSignedUrl(filePath, SIGNED_URL_EXPIRES_IN_SECONDS);
-    if (error || !data?.signedUrl) {
+    const storage = createMediaStorageAdapter({
+      supabase,
+      defaultBucket: bucket
+    });
+    const signedUrl = await signReferenceRead(
+      supabase,
+      bucket,
+      filePath,
+      storage.provider
+    );
+    if (!signedUrl) {
       return jsonResponse(
-        { error: `参考素材读取签名失败：${error?.message || 'empty URL'}` },
+        { error: '参考素材读取签名失败' },
         corsHeaders,
         500
       );
@@ -156,9 +365,9 @@ export default async function handler(request: Request): Promise<Response> {
     return jsonResponse(
       {
         success: true,
-        mediaUrl: data.signedUrl,
+        mediaUrl: signedUrl,
         filePath,
-        bucket,
+        bucket: storage.provider === 'r2' ? getR2MediaBucketName() : bucket,
         expiresIn: SIGNED_URL_EXPIRES_IN_SECONDS
       },
       corsHeaders
@@ -178,22 +387,19 @@ export default async function handler(request: Request): Promise<Response> {
     validated.mediaType,
     validated.mimeType
   );
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUploadUrl(filePath, { upsert: false });
-  if (error || !data?.signedUrl) {
-    return jsonResponse(
-      { error: `参考素材上传签名失败：${error?.message || 'empty URL'}` },
-      corsHeaders,
-      500
-    );
-  }
+  const uploadUrl = new URL('/api/video/references/upload', request.url);
+  uploadUrl.searchParams.set('filePath', filePath);
+  uploadUrl.searchParams.set('mediaType', validated.mediaType);
+  const storage = createMediaStorageAdapter({
+    supabase,
+    defaultBucket: bucket
+  });
   return jsonResponse(
     {
       success: true,
-      uploadUrl: data.signedUrl,
+      uploadUrl: uploadUrl.toString(),
       filePath,
-      bucket,
+      bucket: storage.provider === 'r2' ? getR2MediaBucketName() : bucket,
       mediaType: validated.mediaType
     },
     corsHeaders

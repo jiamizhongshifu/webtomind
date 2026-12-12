@@ -894,12 +894,18 @@ export async function uploadVideoReferenceMedia(
     throw new Error(extractApiErrorMessage(prepared, '参考素材上传准备失败。'));
   }
 
-  const uploadResponse = await fetch(String(prepared.uploadUrl), {
+  const uploadHeaders: Record<string, string> = {
+    'Content-Type': file.type,
+    'cache-control': '31536000'
+  };
+  const uploadTarget = new URL(String(prepared.uploadUrl), API_BASE || 'https://webtomind.com');
+  const apiOrigin = new URL(API_BASE || uploadTarget.origin, uploadTarget.origin).origin;
+  if (uploadTarget.origin === apiOrigin && authToken) {
+    uploadHeaders.Authorization = `Bearer ${authToken}`;
+  }
+  const uploadResponse = await fetch(uploadTarget.toString(), {
     method: 'PUT',
-    headers: {
-      'Content-Type': file.type,
-      'cache-control': '31536000'
-    },
+    headers: uploadHeaders,
     body: file
   });
   if (!uploadResponse.ok) {
@@ -4422,41 +4428,16 @@ export async function uploadAdminPromptCaseImage(input: {
 export async function uploadAdminPromptCaseImageFile(
   file: File
 ): Promise<{ imageUrl: string; filePath?: string }> {
-  const mimeType = file.type || 'image/png';
-  const signResponse = await fetch(
-    `${API_BASE}/api/admin/prompt-cases/upload`,
-    {
-      method: 'POST',
-      headers: buildHeaders(),
-      body: JSON.stringify({
-        uploadMode: 'signed-url',
-        mimeType,
-        fileSizeBytes: file.size
-      })
-    }
-  );
-  const signed = await signResponse.json().catch(() => ({}));
-  if (!signResponse.ok || !signed.success || !signed.uploadUrl) {
-    throw new Error(extractApiErrorMessage(signed, '精选案例图片上传失败。'));
-  }
-
-  const uploadResponse = await fetch(String(signed.uploadUrl), {
-    method: 'PUT',
-    headers: {
-      'Content-Type': mimeType,
-      'cache-control': '31536000'
-    },
+  const response = await fetch(`${API_BASE}/api/admin/prompt-cases/upload`, {
+    method: 'POST',
+    headers: { ...buildHeaders(), 'Content-Type': file.type || 'image/png' },
     body: file
   });
-  if (!uploadResponse.ok) {
-    const uploadError = await uploadResponse.text().catch(() => '');
-    throw new Error(
-      uploadError.trim() ||
-        `精选案例图片上传失败：${uploadResponse.status} ${uploadResponse.statusText}`
-    );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.success) {
+    throw new Error(extractApiErrorMessage(result, '精选案例图片上传失败。'));
   }
-
-  return { imageUrl: signed.imageUrl, filePath: signed.filePath };
+  return { imageUrl: result.imageUrl, filePath: result.filePath };
 }
 
 // ============================================

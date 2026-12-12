@@ -1,3 +1,4 @@
+import { signReferenceImage, type ReferenceStorageRow } from '../references/storage.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getCorsHeadersForRequest,
@@ -35,12 +36,10 @@ interface CharacterReferenceLinkRow {
   position: number;
 }
 
-interface ReferenceRow {
+interface ReferenceRow extends ReferenceStorageRow {
   id: string;
   role: string;
   label: string | null;
-  storage_bucket: string;
-  storage_path: string;
 }
 
 function jsonResponse(
@@ -88,16 +87,7 @@ async function rowToReference(
   supabase: SupabaseClient,
   row: ReferenceRow
 ): Promise<ImageCharacterCardReference> {
-  const { data, error } = await supabase.storage
-    .from(row.storage_bucket)
-    .createSignedUrl(row.storage_path, SIGNED_URL_EXPIRES_IN);
-
-  if (error) {
-    console.error('[ImageCharacters] signed URL failed:', {
-      id: row.id,
-      error
-    });
-  }
+  const signedUrl = await signReferenceImage(supabase, row, SIGNED_URL_EXPIRES_IN);
 
   return {
     id: row.id,
@@ -109,7 +99,7 @@ async function rowToReference(
         ? row.role
         : 'character',
     label: row.label || '角色参考图',
-    thumbnailUrl: data?.signedUrl || ''
+    thumbnailUrl: signedUrl || ''
   };
 }
 
@@ -188,7 +178,7 @@ async function hydrateCards(
   if (referenceIds.length > 0) {
     const { data: referenceRows, error: referenceError } = await supabase
       .from('image_reference_assets')
-      .select('id, role, label, storage_bucket, storage_path')
+      .select('id, role, label, storage_bucket, storage_path, metadata')
       .is('deleted_at', null)
       .in('id', referenceIds);
 

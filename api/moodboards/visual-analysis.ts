@@ -1,3 +1,8 @@
+import { signReferenceImage } from '../image/references/storage.js';
+import {
+  buildMediaMetadata, createMediaStorageAdapter, createMediaStorageAdapters,
+  getVariantRecord, locatorFromRecord, signMediaVariant
+} from '../utils/media-storage/index.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   MOODBOARD_MAX_REPRESENTATIVE_ITEMS,
@@ -323,7 +328,7 @@ async function resolveExistingReference(
 ): Promise<{ sourceUrl: string; imageReferenceId: string }> {
   const { data, error } = await database
     .from('image_reference_assets')
-    .select('id, storage_bucket, storage_path')
+    .select('id, storage_bucket, storage_path, metadata')
     .eq('id', referenceId)
     .eq('user_id', userId)
     .is('deleted_at', null)
@@ -331,13 +336,11 @@ async function resolveExistingReference(
   if (error || !data) {
     throw new MoodboardAnalysisError('参考图不存在或无权访问', 403);
   }
-  const { data: signed, error: signedError } = await database.storage
-    .from(data.storage_bucket)
-    .createSignedUrl(data.storage_path, 60 * 10);
-  if (signedError || !signed?.signedUrl) {
+  const signedUrl = await signReferenceImage(database, data, 60 * 10);
+  if (!signedUrl) {
     throw new MoodboardAnalysisError('参考图签名失败，请稍后重试', 502);
   }
-  return { sourceUrl: signed.signedUrl, imageReferenceId: data.id };
+  return { sourceUrl: signedUrl, imageReferenceId: data.id };
 }
 
 async function resolveItemSource(
@@ -359,24 +362,15 @@ async function resolveItemSource(
     if (error || !data) {
       throw new MoodboardAnalysisError('图库参考图不存在或无权访问', 403);
     }
-    const metadata =
-      data.metadata && typeof data.metadata === 'object'
-        ? (data.metadata as Record<string, unknown>)
-        : {};
-    const bucket =
-      typeof metadata.storageBucket === 'string' ? metadata.storageBucket : '';
-    const path =
-      typeof metadata.storagePath === 'string' ? metadata.storagePath : '';
-    if (bucket && path) {
-      const { data: signed, error: signedError } = await database.storage
-        .from(bucket)
-        .createSignedUrl(path, 60 * 10);
-      if (signedError || !signed?.signedUrl) {
-        throw new MoodboardAnalysisError('图库参考图签名失败', 502);
-      }
-      return { sourceUrl: signed.signedUrl };
-    }
-    return { sourceUrl: data.image_url };
+    const record = getVariantRecord(data.metadata, 'original');
+    const sourceUrl = await signMediaVariant(
+      createMediaStorageAdapters({
+        supabase: database, defaultBucket: record?.bucket || 'user-generated-images'
+      }),
+      data.metadata, 'original', 60 * 10, data.image_url
+    );
+    if (!sourceUrl) throw new MoodboardAnalysisError('图库参考图签名失败', 502);
+    return { sourceUrl };
   }
 
   if (item.prompt_case_id) {
@@ -436,39 +430,42 @@ async function persistReferenceAsset(
   const month = new Date().toISOString().slice(0, 7).replace('-', '');
   const random = crypto.randomUUID().slice(0, 12);
   const storagePath = `image-references/${userId}/${month}/moodboard-${Date.now()}-${random}.${extensionForMimeType(image.mimeType)}`;
-  const { error: uploadError } = await database.storage
-    .from(bucket)
-    .upload(storagePath, image.bytes, {
-      contentType: image.mimeType,
-      cacheControl: '31536000',
-      upsert: false
-    });
-  if (uploadError) {
+  const storage = createMediaStorageAdapter({ supabase: database, defaultBucket: bucket });
+  const record = await storage.putObject({
+    key: storagePath,
+    body: image.bytes,
+    contentType: image.mimeType,
+    byteSize: image.bytes.byteLength
+  }).catch(() => {
     throw new MoodboardAnalysisError('Moodboard 参考图保存失败', 500);
-  }
+  });
 
   const { data: reference, error: insertError } = await database
     .from('image_reference_assets')
     .insert({
       user_id: userId,
-      storage_bucket: bucket,
-      storage_path: storagePath,
+      storage_bucket: record.bucket,
+      storage_path: record.key,
       mime_type: image.mimeType,
       file_size_bytes: image.bytes.byteLength,
       role: 'style',
       label: (item.title || 'Moodboard 参考图').slice(0, 80),
       description: (item.prompt || '').slice(0, 500) || null,
-      metadata: {
-        source: 'visual_moodboard',
-        moodboardId: item.moodboard_id,
-        moodboardItemId: item.id,
-        originalSource: item.source
-      }
+      metadata: buildMediaMetadata({
+        storageProvider: record.provider,
+        original: record,
+        existing: {
+          source: 'visual_moodboard',
+          moodboardId: item.moodboard_id,
+          moodboardItemId: item.id,
+          originalSource: item.source
+        }
+      })
     })
     .select('id')
     .single();
   if (insertError || !reference) {
-    await database.storage.from(bucket).remove([storagePath]);
+    await storage.deleteObjects([locatorFromRecord(record)]).catch(console.error);
     throw new MoodboardAnalysisError('Moodboard 参考图入库失败', 500);
   }
 
@@ -480,7 +477,7 @@ async function persistReferenceAsset(
   if (itemUpdateError) {
     await Promise.all([
       database.from('image_reference_assets').delete().eq('id', reference.id),
-      database.storage.from(bucket).remove([storagePath])
+      storage.deleteObjects([locatorFromRecord(record)]).catch(console.error)
     ]);
     throw new MoodboardAnalysisError('Moodboard 参考图关联失败', 500);
   }

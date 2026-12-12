@@ -1,3 +1,4 @@
+import { putPublicMedia } from '../utils/media-storage/public-media.js';
 /**
  * PPT 生成 API - Node.js runtime
  * 使用 pptxgenjs 生成 PPTX 文件
@@ -439,7 +440,7 @@ function createPptx(outline: SlideOutline, style: string): PptxPresentation {
   return pptx;
 }
 
-async function uploadToSupabase(
+async function uploadPresentation(
   pptxBuffer: Buffer,
   fileName: string,
   userId: string
@@ -456,29 +457,12 @@ async function uploadToSupabase(
   // 生成存储路径: {userId}/{yearMonth}/pptx/{fileName} (与其他媒体保持一致)
   const storagePath = buildPptStoragePath({ userId, fileName });
 
-  console.log('[PPT Generate] Uploading to Supabase Storage:', storagePath);
-
-  const { error: uploadError } = await supabase.storage
-    .from('generated-images')
-    .upload(storagePath, pptxBuffer, {
-      contentType:
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      cacheControl: '31536000', // 1 年缓存（与其他媒体一致）
-      upsert: false
-    });
-
-  if (uploadError) {
-    console.error('[PPT Generate] Upload error:', uploadError);
-    throw new Error(`上传失败: ${uploadError.message}`);
-  }
-
-  // 使用 Public URL（永久有效，与其他媒体保持一致）
-  const { data: urlData } = supabase.storage
-    .from('generated-images')
-    .getPublicUrl(storagePath);
-
-  console.log('[PPT Generate] Generated public URL:', urlData.publicUrl);
-  return urlData.publicUrl;
+  const { url } = await putPublicMedia(supabase, 'generated-images', {
+    key: storagePath,
+    body: pptxBuffer,
+    contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  });
+  return url;
 }
 
 // ============================================
@@ -563,7 +547,7 @@ export default async function handler(
 
     // 4. 上传到 Supabase
     const fileName = sanitizePptFileName(outline.title);
-    const downloadUrl = await uploadToSupabase(pptxBuffer, fileName, userId);
+    const downloadUrl = await uploadPresentation(pptxBuffer, fileName, userId);
 
     // Public URL 永久有效，无需 expiresAt
     res.status(200).json({

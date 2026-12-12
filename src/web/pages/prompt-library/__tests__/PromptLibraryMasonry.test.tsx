@@ -438,4 +438,54 @@ describe('PromptLibraryMasonry', () => {
       screen.queryByLabelText('正在加载 Prompt 案例')
     ).not.toBeInTheDocument();
   });
+
+  it('keeps the card error fallback on the same-origin migrated route for allowlisted Supabase covers', () => {
+    const supabaseCover =
+      'https://slixamjkvpoijrnbwzxi.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/card.webp';
+    const sameOriginCover =
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fcard.webp';
+    const supabaseCase: PromptCase = {
+      ...cases[0],
+      id: 'supabase-cover-case',
+      slug: 'supabase-cover-case',
+      title: 'Supabase cover case',
+      imageUrl: supabaseCover,
+      imageUrls: [supabaseCover]
+    };
+
+    renderMasonry({
+      columns: [[{ caseItem: supabaseCase, index: 0 }]],
+      activeColumnCount: 1,
+      visibleCount: 1,
+      totalCount: 1
+    });
+
+    const image = screen.getByRole('img', { name: 'Supabase cover case' });
+    expect(image.getAttribute('src')).toBe(sameOriginCover);
+
+    fireEvent.error(image);
+
+    const fallbackImage = screen.getByRole('img', {
+      name: 'Supabase cover case'
+    });
+    expect(fallbackImage.getAttribute('src')).toBe(sameOriginCover);
+    expect(fallbackImage.getAttribute('src')).not.toContain('supabase.co');
+  });
+
+  it('still falls back to the original URL for non-allowlisted images', () => {
+    renderMasonry({
+      columns: [[{ caseItem: cases[0], index: 0 }]],
+      activeColumnCount: 1,
+      visibleCount: 1,
+      totalCount: 1
+    });
+
+    const image = screen.getByRole('img', { name: 'Editorial portrait' });
+    fireEvent.error(image);
+    expect(
+      screen
+        .getByRole('img', { name: 'Editorial portrait' })
+        .getAttribute('src')
+    ).toBe('https://example.com/a.png');
+  });
 });

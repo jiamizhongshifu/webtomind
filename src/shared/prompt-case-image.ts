@@ -1,3 +1,4 @@
+import { rewriteAllowlistedSupabasePublicMediaUrl } from './migrated-public-media';
 const SUPABASE_PUBLIC_OBJECT_PATH = '/storage/v1/object/public/';
 
 /** This source rejects image requests carrying a cross-site Referer. */
@@ -31,6 +32,9 @@ export function getOptimizedPromptCaseImageUrl(
 ): string {
   const sourceUrl = imageUrl.trim();
   if (!sourceUrl) return '';
+
+  const migrated = rewriteAllowlistedSupabasePublicMediaUrl(sourceUrl);
+  if (migrated) return migrated;
 
   try {
     const url = new URL(sourceUrl);

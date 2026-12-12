@@ -1,3 +1,5 @@
+import { createMediaStorageAdapters, downloadMediaObject } from '../../utils/media-storage/index.js';
+import { referenceLocator } from './storage.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getCorsHeadersForRequest,
@@ -38,7 +40,7 @@ export default async function handler(request: Request) {
   const supabase: SupabaseClient = createClient(supabaseUrl, supabaseKey);
   const { data: row, error: queryError } = await supabase
     .from('image_reference_assets')
-    .select('storage_bucket, storage_path, mime_type')
+    .select('storage_bucket, storage_path, metadata, mime_type')
     .eq('id', referenceId)
     .eq('user_id', userId)
     .is('deleted_at', null)
@@ -48,19 +50,16 @@ export default async function handler(request: Request) {
     return new Response('Reference not found', { status: 404, headers: corsHeaders });
   }
 
-  const { data: blob, error: downloadError } = await supabase.storage
-    .from(row.storage_bucket)
-    .download(row.storage_path);
+  const bytes = await downloadMediaObject(
+    createMediaStorageAdapters({ supabase, defaultBucket: row.storage_bucket }),
+    referenceLocator(row)
+  );
 
-  if (downloadError || !blob) {
-    console.error('[ImageReferencesBytes] download failed:', {
-      id: referenceId,
-      error: downloadError
-    });
+  if (!bytes) {
     return new Response('Image download failed', { status: 502, headers: corsHeaders });
   }
 
-  return new Response(blob, {
+  return new Response(bytes, {
     status: 200,
     headers: {
       'Content-Type': row.mime_type || 'image/png',

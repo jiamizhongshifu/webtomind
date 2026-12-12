@@ -18,6 +18,7 @@ import {
   getPromptCaseImageReferrerPolicy,
   getPromptCaseCreateSettings
 } from '@/utils/prompt-case';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from '@/shared/migrated-public-media';
 import type { ResolvedVisualRecipeAsset } from '@/web/components/image-create/assetLibraryResolver';
 import { PhotoSwipeViewer } from '@/web/components/image-create/PhotoSwipeViewer';
 import { VisualRecipeSummary } from '@/web/components/image-create/VisualRecipeSummary';
@@ -642,7 +643,9 @@ export function PromptCasePreviewDialog({
       {previewLightboxOpen && activePreviewImage && !isActivePreviewVideo && (
         <PhotoSwipeViewer
           resolveImageDimensions
-          items={previewCaseImages.map((imageUrl) => ({ src: imageUrl }))}
+          items={previewCaseImages.map((imageUrl) => ({
+            src: rewriteAllowlistedSupabasePublicMediaUrl(imageUrl) || imageUrl
+          }))}
           index={activePreviewImageIndex}
           onClose={() => setPreviewLightboxOpen(false)}
           onIndexChange={(nextIndex) => setPreviewImageIndex(nextIndex)}

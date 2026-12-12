@@ -150,10 +150,11 @@ describe('prompt page SEO injection', () => {
       'slug'
     );
     const optimized =
-      'https://example.supabase.co/storage/v1/render/image/public/generated-images/case.png?width=960&amp;quality=78&amp;resize=contain&amp;format=webp';
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fcase.png';
 
     expect(html).toContain(`rel="preload" as="image" href="${optimized}"`);
     expect(html).toContain(`<img src="${optimized}"`);
+    expect(html).toContain(`content="${optimized}"`);
     expect(html).not.toContain(
       '<img src="https://example.supabase.co/storage/v1/object/public/generated-images/case.png"'
     );
@@ -218,10 +219,62 @@ describe('prompt page SEO injection', () => {
     );
     expect(html).toContain('"@type":"VideoObject"');
     expect(html).toContain('"duration":"PT8S"');
-    expect(html).toContain('"contentUrl":"https://cdn.example.com/product-rotation.mp4"');
+    expect(html).toContain(
+      '"contentUrl":"https://cdn.example.com/product-rotation.mp4"'
+    );
     expect(html).toContain('用这个 Prompt 生成视频');
     expect(html).toContain('/zh-CN/video?source=prompt_detail_ssr');
     expect(html).toContain('/zh-CN/video-prompts');
+  });
+
+  it('rewrites allowlisted public Supabase video URLs on the detail page to the same-origin migrated route', () => {
+    const supabaseVideo =
+      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-videos/shadow-tailor.mp4';
+    const sameOriginVideo =
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-videos%2Fshadow-tailor.mp4';
+    const html = injectPromptSeo(
+      baseHtml,
+      {
+        ...promptCase,
+        mediaType: 'video',
+        videoUrls: [supabaseVideo],
+        durationSeconds: 8,
+        uploadDate: '2026-08-06T00:00:00.000Z'
+      },
+      'zh-CN',
+      'shadow-tailor-fatal-waltz',
+      'slug'
+    );
+
+    expect(html).toContain(
+      `<source src="${sameOriginVideo}" type="video/mp4" />`
+    );
+    expect(html).toContain(`"contentUrl":"${sameOriginVideo}"`);
+    expect(html).toContain(`"videoUrl":"${sameOriginVideo}"`);
+    expect(html).not.toContain(supabaseVideo);
+  });
+
+  it('leaves signed and private Supabase video URLs unchanged on the detail page', () => {
+    const signedVideo =
+      'https://example.supabase.co/storage/v1/object/sign/generated-images/prompt-case-videos/private.mp4?token=abc';
+    const privateVideo =
+      'https://example.supabase.co/storage/v1/object/public/user-generated-images/private.mp4';
+    const html = injectPromptSeo(
+      baseHtml,
+      {
+        ...promptCase,
+        mediaType: 'video',
+        videoUrls: [signedVideo, privateVideo],
+        durationSeconds: 8,
+        uploadDate: '2026-08-06T00:00:00.000Z'
+      },
+      'zh-CN',
+      'private-video-case',
+      'slug'
+    );
+
+    expect(html).toContain(signedVideo);
+    expect(html).toContain(`"videoUrls":["${signedVideo}","${privateVideo}"]`);
   });
 
   it('keeps an honest primary CTA but carries the video handoff for unverified cases', () => {

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createMediaStorageAdapters, parseSupabaseObjectUrl, signMediaObject } from './media-storage/index.js';
 import { refreshR2SignedStorageUrl } from './media-storage/r2-s3-storage';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from './media-storage/public-media.js';
 
 const SUPABASE_SIGNED_OBJECT_MARKER = '/storage/v1/object/sign/';
 const DEFAULT_SIGNED_IMAGE_EXPIRES_IN = 60 * 60 * 24 * 7;
@@ -9,14 +11,6 @@ type SignedStorageObject = {
   bucket: string;
   path: string;
 };
-
-function decodePathSegment(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
 
 export function isSupabaseSignedStorageUrl(value: string): boolean {
   return parseSupabaseSignedStorageUrl(value) !== null;
@@ -54,30 +48,28 @@ export function isSupabaseSignedStorageUrlExpired(value: string): boolean {
 export function parseSupabaseSignedStorageUrl(
   value: string
 ): SignedStorageObject | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
+  if (!value.includes(SUPABASE_SIGNED_OBJECT_MARKER)) return null;
+  const locator = parseSupabaseObjectUrl(value.trim());
+  return locator ? { bucket: locator.bucket, path: locator.key } : null;
+}
 
-  try {
-    const url = new URL(trimmed);
-    const markerIndex = url.pathname.indexOf(SUPABASE_SIGNED_OBJECT_MARKER);
-    if (markerIndex < 0) return null;
-
-    const objectPath = url.pathname.slice(
-      markerIndex + SUPABASE_SIGNED_OBJECT_MARKER.length
-    );
-    const [bucket, ...pathParts] = objectPath
-      .split('/')
-      .filter(Boolean)
-      .map(decodePathSegment);
-
-    if (!bucket || pathParts.length === 0) return null;
-    return {
-      bucket,
-      path: pathParts.join('/')
-    };
-  } catch {
-    return null;
+function signMigratedStorageUrl(
+  supabase: SupabaseClient,
+  value: string,
+  expiresIn: number
+): Promise<string | null> {
+  const signedObject = parseSupabaseSignedStorageUrl(value);
+  if (!signedObject) return Promise.resolve(null);
+  const configuredUrl = process.env.SUPABASE_URL;
+  if (configuredUrl && new URL(value).origin !== new URL(configuredUrl).origin) {
+    return Promise.resolve(null);
   }
+  const adapters = createMediaStorageAdapters({ supabase, defaultBucket: signedObject.bucket });
+  return signMediaObject({ ...adapters, supabase: null }, {
+    provider: 'supabase',
+    bucket: signedObject.bucket,
+    key: signedObject.path
+  }, expiresIn);
 }
 
 export async function refreshSupabaseSignedStorageUrl(
@@ -87,7 +79,14 @@ export async function refreshSupabaseSignedStorageUrl(
 ): Promise<string> {
   const trimmed = value.trim();
   const signedObject = parseSupabaseSignedStorageUrl(trimmed);
-  if (!signedObject) return refreshR2SignedStorageUrl(trimmed, expiresIn);
+  if (!signedObject) {
+    return (
+      rewriteAllowlistedSupabasePublicMediaUrl(trimmed) ||
+      refreshR2SignedStorageUrl(trimmed, expiresIn)
+    );
+  }
+  const migratedUrl = await signMigratedStorageUrl(supabase, trimmed, expiresIn);
+  if (migratedUrl) return migratedUrl;
   if (!isSupabaseSignedStorageUrlExpired(trimmed)) return trimmed;
 
   const { data, error } = await supabase.storage
@@ -117,7 +116,11 @@ export async function refreshSupabaseSignedStorageUrls(
     values.map((value) => {
       const trimmed = value.trim();
       if (!refreshed.has(trimmed)) {
-        refreshed.set(trimmed, refreshR2SignedStorageUrl(trimmed, expiresIn));
+        refreshed.set(trimmed, (async () =>
+          (await signMigratedStorageUrl(supabase, trimmed, expiresIn)) ||
+          rewriteAllowlistedSupabasePublicMediaUrl(trimmed) ||
+          refreshR2SignedStorageUrl(trimmed, expiresIn)
+        )());
       }
       return refreshed.get(trimmed)!;
     })
@@ -140,7 +143,8 @@ export async function refreshSupabaseSignedStorageUrls(
     seen.set(trimmed, index);
 
     const signedObject = parseSupabaseSignedStorageUrl(trimmed);
-    if (!signedObject || !isSupabaseSignedStorageUrlExpired(trimmed)) return;
+    if (results[index] !== trimmed || !signedObject ||
+        !isSupabaseSignedStorageUrlExpired(trimmed)) return;
 
     const bucketItems = pendingByBucket.get(signedObject.bucket) || [];
     bucketItems.push({

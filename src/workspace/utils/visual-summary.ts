@@ -6,6 +6,7 @@ import {
   getVisualImageAspectRatio,
   type VisualImageDisplaySource
 } from '@/shared/visual-image-display';
+import { buildMigratedPublicMediaRoute } from '@/shared/migrated-public-media';
 import { normalizeMediaUrl } from './media-url';
 
 type VisualSummaryMetadata = {
@@ -145,13 +146,19 @@ function buildPublicStorageUrl(
 ): string | null {
   const bucket = normalizeUnknownString(bucketValue);
   const path = normalizeUnknownString(pathValue);
-  const supabaseUrl = getSupabaseUrl();
-  if (!bucket || !path || !supabaseUrl) return null;
+  if (!bucket || !path) return null;
 
   if (/^https?:\/\//i.test(path) || path.startsWith('data:')) {
     return normalizeUnknownUrl(path);
   }
 
+  // Public generated-images were copied under supabase-migrated/ on R2.
+  // Serve them through the same-origin dual-read route instead of Supabase.
+  const migratedRoute = buildMigratedPublicMediaRoute(bucket, path);
+  if (migratedRoute) return migratedRoute;
+
+  const supabaseUrl = getSupabaseUrl();
+  if (!supabaseUrl) return null;
   return `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(
     bucket
   )}/${encodeStoragePath(path)}`;

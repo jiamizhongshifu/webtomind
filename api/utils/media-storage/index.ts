@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createR2BindingMediaStorageAdapter } from './r2-binding-storage.js';
+import { createR2BindingMediaStorageAdapter, getR2MediaBucketName } from './r2-binding-storage.js';
 import { createR2S3MediaStorageAdapter, hasR2S3Config } from './r2-s3-storage.js';
 import { createSupabaseMediaStorageAdapter } from './supabase-storage.js';
 import type {
@@ -10,8 +10,7 @@ import type {
   MediaStorageAdapter,
   MediaStorageMetadata,
   MediaStorageProvider,
-  MediaVariant,
-  SignReadUrlInput
+  MediaVariant
 } from './types.js';
 import {
   isMediaObjectRecord,
@@ -19,7 +18,10 @@ import {
   normalizeMediaMetadata
 } from './types.js';
 
+import { parseSupabaseObjectUrl, signMediaObject } from './read-object.js';
+
 export * from './types.js';
+export * from './read-object.js';
 export * from './media-object-registry.js';
 
 function getEnv(name: string): string {
@@ -64,6 +66,31 @@ export function createMediaStorageAdapters(options: {
   };
 }
 
+function variantStoragePathKey(variant: MediaVariant): string {
+  switch (variant) {
+    case 'thumbnail': return 'thumbnailStoragePath';
+    case 'preview': return 'previewStoragePath';
+    case 'poster': return 'posterStoragePath';
+    case 'original': return 'storagePath';
+  }
+}
+
+export function getLegacyVariantLocator(
+  metadataValue: unknown,
+  variant: MediaVariant,
+  fallbackUrl?: string | null
+): MediaObjectLocator | null {
+  const metadata = normalizeMediaMetadata(metadataValue);
+  const key = metadata[variantStoragePathKey(variant)];
+  if (metadata.storageProvider !== 'r2' && metadata.storageBucket &&
+      typeof key === 'string' && key &&
+      metadata.storageBucket !== metadata.r2Bucket &&
+      metadata.storageBucket !== getR2MediaBucketName()) {
+    return { provider: 'supabase', bucket: metadata.storageBucket, key };
+  }
+  return parseSupabaseObjectUrl(fallbackUrl || '');
+}
+
 export function getVariantRecord(
   metadataValue: unknown,
   variant: MediaVariant
@@ -72,6 +99,24 @@ export function getVariantRecord(
   const media = metadata.media || {};
   const record = media[variant];
   if (isMediaObjectRecord(record)) return record;
+
+  if (variant === 'original' && metadata.r2Bucket && metadata.r2Key) {
+    return {
+      provider: 'r2',
+      bucket: String(metadata.r2Bucket),
+      key: String(metadata.r2Key),
+      width:
+        typeof metadata.width === 'number' ? (metadata.width as number) : undefined,
+      height:
+        typeof metadata.height === 'number'
+          ? (metadata.height as number)
+          : undefined,
+      byteSize:
+        typeof metadata.byteSize === 'number'
+          ? (metadata.byteSize as number)
+          : undefined
+    };
+  }
 
   if (variant === 'original' && metadata.storageBucket && metadata.storagePath) {
     return {
@@ -94,32 +139,7 @@ export function getVariantRecord(
     };
   }
 
-  if (variant === 'original' && metadata.r2Bucket && metadata.r2Key) {
-    return {
-      provider: 'r2',
-      bucket: String(metadata.r2Bucket),
-      key: String(metadata.r2Key),
-      width:
-        typeof metadata.width === 'number' ? (metadata.width as number) : undefined,
-      height:
-        typeof metadata.height === 'number'
-          ? (metadata.height as number)
-          : undefined,
-      byteSize:
-        typeof metadata.byteSize === 'number'
-          ? (metadata.byteSize as number)
-          : undefined
-    };
-  }
-
-  const legacyPathKey =
-    variant === 'thumbnail'
-      ? 'thumbnailStoragePath'
-      : variant === 'preview'
-        ? 'previewStoragePath'
-        : variant === 'poster'
-          ? 'posterStoragePath'
-          : 'storagePath';
+  const legacyPathKey = variantStoragePathKey(variant);
   const legacyPath = metadata[legacyPathKey];
   if (metadata.storageBucket && typeof legacyPath === 'string' && legacyPath) {
     return {
@@ -185,25 +205,14 @@ export async function signMediaVariant(
   expiresIn: number,
   fallbackUrl?: string | null
 ): Promise<string | null> {
-  const record = getVariantRecord(metadata, variant);
+  const legacy = getLegacyVariantLocator(metadata, variant, fallbackUrl);
+  const storedRecord = getVariantRecord(metadata, variant);
+  const record = storedRecord || legacy;
   if (!record) return fallbackUrl || null;
-  const adapter = adapters[record.provider];
-  if (!adapter) return fallbackUrl || record.publicUrl || null;
-  const input: SignReadUrlInput = {
-    locator: locatorFromRecord(record),
-    expiresIn,
-    fallbackUrl: fallbackUrl || record.publicUrl
-  };
-  try {
-    return (
-      (await adapter.signReadUrl(input)) ||
-      fallbackUrl ||
-      record.publicUrl ||
-      null
-    );
-  } catch {
-    return fallbackUrl || record.publicUrl || null;
-  }
+  return signMediaObject(adapters, record, expiresIn, {
+    legacyLocator: legacy,
+    fallbackUrl: fallbackUrl || storedRecord?.publicUrl
+  });
 }
 
 export async function buildClientMediaUrls(

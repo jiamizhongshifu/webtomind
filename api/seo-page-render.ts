@@ -31,6 +31,7 @@ import {
   PROMPT_LIBRARY_CARD_IMAGE_SIZES,
   PROMPT_LIBRARY_CARD_IMAGE_WIDTHS
 } from '../src/shared/prompt-case-image.js';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from '../src/shared/migrated-public-media.js';
 import { SREF_EXTERNAL_REFERENCES } from '../src/shared/sref-external-references.js';
 import {
   getLocalizedSeoPath,
@@ -3395,11 +3396,49 @@ export function injectSeo(html: string, seo: SeoPageConfig): string {
     : nextHtml;
 }
 
+/**
+ * The prompt-library bootstrap can come from a KV snapshot written before the
+ * R2 cutover (seo snapshots live up to 24h). Rewrite allowlisted
+ * generated-images public Supabase URLs to the same-origin migrated route at
+ * render time so stale snapshots cannot reintroduce direct Supabase links.
+ * Signed URLs, private buckets and non-Supabase URLs are left unchanged.
+ */
+function rewriteBootstrapPublicMediaUrls(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return rewriteAllowlistedSupabasePublicMediaUrl(value) || value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(rewriteBootstrapPublicMediaUrls);
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+        key,
+        rewriteBootstrapPublicMediaUrls(entry)
+      ])
+    );
+  }
+  return value;
+}
+
+function withSameOriginPromptLibraryBootstrap(
+  options: SeoPageRenderOptions
+): SeoPageRenderOptions {
+  if (!options.promptLibraryBootstrap) return options;
+  return {
+    ...options,
+    promptLibraryBootstrap: rewriteBootstrapPublicMediaUrls(
+      options.promptLibraryBootstrap
+    ) as Record<string, unknown>
+  };
+}
+
 export function injectPromptLibraryBootstrap(
   html: string,
   options: SeoPageRenderOptions,
   preloadRoute = false
 ): string {
+  options = withSameOriginPromptLibraryBootstrap(options);
   // Build-generated paths keep preloads aligned with the deployed release.
   // Do not execute the route here or preload its dynamic preview dependencies.
   if (options.promptLibraryBootstrap || preloadRoute) {
@@ -3445,7 +3484,10 @@ export function renderSeoPageHtml(
   rawPath: string,
   options: SeoPageRenderOptions = {}
 ): string {
-  const renderOptions = { ...options, pathname: rawPath };
+  const renderOptions = {
+    ...withSameOriginPromptLibraryBootstrap(options),
+    pathname: rawPath
+  };
   const nextHtml = injectPromptLibraryBootstrap(
     injectSeo(html, resolveSeoConfigForPath(rawPath, renderOptions)),
     renderOptions
@@ -3463,7 +3505,10 @@ export function renderSeoPageHtmlWithStatus(
   rawPath: string,
   options: SeoPageRenderOptions = {}
 ): SeoPageRenderResult {
-  const renderOptions = { ...options, pathname: rawPath };
+  const renderOptions = {
+    ...withSameOriginPromptLibraryBootstrap(options),
+    pathname: rawPath
+  };
   const seo = resolveSeoConfigForPathOrNull(rawPath, renderOptions);
   if (!seo) {
     const pathname = normalizePath(rawPath);

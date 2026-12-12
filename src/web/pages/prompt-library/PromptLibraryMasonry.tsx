@@ -22,6 +22,7 @@ import {
   PROMPT_LIBRARY_CARD_IMAGE_SIZES,
   PROMPT_LIBRARY_CARD_IMAGE_WIDTHS
 } from '@/utils/prompt-case';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from '@/shared/migrated-public-media';
 import { Card } from '@/shared/ui';
 import { Button } from '@/shared/ui/radix/button';
 import {
@@ -180,8 +181,12 @@ function PromptLibraryCaseImage({
   const imagePriorityProps = {
     fetchpriority: isEagerImage ? 'high' : 'auto'
   };
+  // The error fallback drops srcSet but must stay on the same-origin migrated
+  // route for allowlisted public covers, so it never falls back to Supabase.
+  const fallbackImageSrc =
+    rewriteAllowlistedSupabasePublicMediaUrl(cover) || cover;
   const imageSrc = useOriginalImage
-    ? cover
+    ? fallbackImageSrc
     : getOptimizedPromptCaseImageUrl(cover, {
         width: 520,
         quality: 72
@@ -312,7 +317,7 @@ function PromptLibraryCaseImage({
             // Do not let remote video assets compete with the first viewport;
             // the poster is enough until the user previews the card.
             src={isVideoPreviewActive ? videoUrl : undefined}
-            poster={cover || undefined}
+            poster={fallbackImageSrc || undefined}
             muted
             loop
             playsInline

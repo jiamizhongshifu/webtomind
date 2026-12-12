@@ -4,8 +4,12 @@ import {
   getUserIdFromRequest
 } from '../../utils/auth';
 import {
+  buildMediaMetadata,
+  createMediaStorageAdapter,
   createMediaStorageAdapters,
+  downloadMediaObject,
   getVariantRecord,
+  getLegacyVariantLocator,
   locatorFromRecord
 } from '../../utils/media-storage/index.js';
 import type { ImageReferenceRole } from '../../../src/shared/image-reference-types';
@@ -98,14 +102,14 @@ async function downloadSourceImage(
   supabase: SupabaseClient,
   row: ImageGenerationRow
 ): Promise<{ bytes: Uint8Array; mimeType: string }> {
-  const record = getVariantRecord(row.metadata, 'original');
+  const legacy = getLegacyVariantLocator(row.metadata, 'original', row.image_url);
+  const record = getVariantRecord(row.metadata, 'original') || legacy;
   if (record) {
     const adapters = createMediaStorageAdapters({
       supabase,
       defaultBucket: record.bucket
     });
-    const adapter = adapters[record.provider];
-    const buffer = await adapter?.downloadObject(locatorFromRecord(record));
+    const buffer = await downloadMediaObject(adapters, record, legacy);
     if (buffer) {
       return {
         bytes: new Uint8Array(buffer),
@@ -245,20 +249,13 @@ export function createImageReferenceFromGenerationHandler(
       ).padStart(2, '0')}`;
       const random = Math.random().toString(36).slice(2, 10);
       const filePath = `image-references/${userId}/${month}/from-history-${Date.now()}-${random}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from(referenceBucket)
-        .upload(filePath, bytes, {
-          contentType: mimeType,
-          cacheControl: '31536000',
-          upsert: false
-        });
-      if (uploadError) {
-        console.error(
-          '[ImageReferenceFromGeneration] upload failed:',
-          uploadError
-        );
-        return jsonResponse({ error: '图库参考图保存失败' }, corsHeaders, 500);
-      }
+      const storage = createMediaStorageAdapter({ supabase, defaultBucket: referenceBucket });
+      const record = await storage.putObject({
+        key: filePath,
+        body: bytes,
+        contentType: mimeType,
+        byteSize: bytes.byteLength
+      });
 
       const role = sanitizeRole(body.role);
       const label =
@@ -272,8 +269,8 @@ export function createImageReferenceFromGenerationHandler(
         .from('image_reference_assets')
         .insert({
           user_id: userId,
-          storage_bucket: referenceBucket,
-          storage_path: filePath,
+          storage_bucket: record.bucket,
+          storage_path: record.key,
           mime_type: mimeType,
           file_size_bytes: bytes.byteLength,
           width: source.metadata?.width || null,
@@ -281,10 +278,11 @@ export function createImageReferenceFromGenerationHandler(
           role,
           label,
           description,
-          metadata: {
-            source: 'generation_history',
-            sourceGenerationId: source.id
-          }
+          metadata: buildMediaMetadata({
+            storageProvider: record.provider,
+            original: record,
+            existing: { source: 'generation_history', sourceGenerationId: source.id }
+          })
         })
         .select(
           'id, role, label, description, storage_bucket, storage_path, mime_type, file_size_bytes, width, height, created_at'
@@ -296,18 +294,19 @@ export function createImageReferenceFromGenerationHandler(
           '[ImageReferenceFromGeneration] insert failed:',
           insertError
         );
-        await supabase.storage.from(referenceBucket).remove([filePath]);
+        await storage.deleteObjects([locatorFromRecord(record)]).catch(console.error);
         return jsonResponse({ error: '图库参考图入库失败' }, corsHeaders, 500);
       }
 
-      const { data: signed } = await supabase.storage
-        .from(referenceBucket)
-        .createSignedUrl(filePath, SIGNED_URL_EXPIRES_IN);
+      const signedUrl = await storage.signReadUrl({
+        locator: locatorFromRecord(record),
+        expiresIn: SIGNED_URL_EXPIRES_IN
+      }).catch(() => null);
 
       return jsonResponse(
         {
           success: true,
-          reference: rowToClient(row, signed?.signedUrl || '')
+          reference: rowToClient(row, signedUrl || '')
         },
         corsHeaders
       );

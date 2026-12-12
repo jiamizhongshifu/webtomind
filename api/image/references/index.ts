@@ -1,3 +1,4 @@
+import { signReferenceImage, type ReferenceStorageRow } from './storage.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getCorsHeadersForRequest,
@@ -8,13 +9,11 @@ export const config = { runtime: 'edge' };
 
 const SIGNED_URL_EXPIRES_IN = 60 * 60 * 24;
 
-interface ImageReferenceRow {
+interface ImageReferenceRow extends ReferenceStorageRow {
   id: string;
   role: string;
   label: string | null;
   description: string | null;
-  storage_bucket: string;
-  storage_path: string;
   mime_type: string;
   file_size_bytes: number | null;
   width: number | null;
@@ -37,25 +36,14 @@ function jsonResponse(
 }
 
 async function rowToClient(supabase: SupabaseClient, row: ImageReferenceRow) {
-  const { data, error } = await supabase.storage
-    .from(row.storage_bucket)
-    .createSignedUrl(row.storage_path, SIGNED_URL_EXPIRES_IN);
-
-  if (error) {
-    console.error('[ImageReferences] signed URL failed:', {
-      id: row.id,
-      storageBucket: row.storage_bucket,
-      storagePath: row.storage_path,
-      error
-    });
-  }
+  const signedUrl = await signReferenceImage(supabase, row, SIGNED_URL_EXPIRES_IN);
 
   return {
     id: row.id,
     role: row.role,
     label: row.label || 'Reference image',
     description: row.description || undefined,
-    thumbnailUrl: data?.signedUrl || '',
+    thumbnailUrl: signedUrl || '',
     thumbnailUrlExpiresIn: SIGNED_URL_EXPIRES_IN,
     storageBucket: row.storage_bucket,
     storagePath: row.storage_path,
@@ -75,7 +63,7 @@ async function listReferences(
   const { data, error } = await supabase
     .from('image_reference_assets')
     .select(
-      'id, role, label, description, storage_bucket, storage_path, mime_type, file_size_bytes, width, height, created_at'
+      'id, role, label, description, storage_bucket, storage_path, metadata, mime_type, file_size_bytes, width, height, created_at'
     )
     .eq('user_id', userId)
     .is('deleted_at', null)

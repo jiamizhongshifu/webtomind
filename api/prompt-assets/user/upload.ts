@@ -1,3 +1,4 @@
+import { putPublicMedia } from '../../utils/media-storage/public-media.js';
 /**
  * 用户素材上传 + VLM 反推（不入库）
  *
@@ -6,7 +7,7 @@
  *
  * 流程：
  *   1. 鉴权（authenticated 即可，无需 admin 白名单）
- *   2. 把图片上传到 Supabase Storage 的 prompt-asset-uploads/{userId}/{uuid}.ext
+ *   2. 把图片上传到媒体存储的 prompt-asset-uploads/{userId}/{uuid}.ext
  *   3. 调 reverseImageToPromptAsset 拿 slot/prompt/tags 等结构化字段
  *   4. **不入库**，返回 { thumbnailUrl, reverse }
  *
@@ -91,28 +92,13 @@ export async function handleUserUploadRequest(
     return jsonResponse({ error: '图片 base64 解码失败' }, 400);
   }
 
-  const { error: uploadError } = await supabase.storage
-    .from(assetBucket)
-    .upload(filePath, bytes, {
-      contentType: mimeType,
-      cacheControl: '31536000',
-      upsert: false
-    });
-  if (uploadError) {
-    console.error('[PromptAssetUpload] upload failed:', uploadError);
-    return jsonResponse(
-      { error: `图片上传失败: ${uploadError.message}` },
-      500
-    );
-  }
-
-  const { data: publicData } = supabase.storage
-    .from(assetBucket)
-    .getPublicUrl(filePath);
-  const thumbnailUrl = publicData?.publicUrl;
-  if (!thumbnailUrl) {
-    return jsonResponse({ error: '上传成功但无法获取访问 URL' }, 500);
-  }
+  const uploaded = await putPublicMedia(supabase, assetBucket, {
+    key: filePath, body: bytes, contentType: mimeType
+  }, new URL(request.url).origin).catch((error: unknown) => {
+    console.error('[PromptAssetUpload] upload failed:', error);
+    return null;
+  });
+  if (!uploaded) return jsonResponse({ error: '图片上传失败' }, 500);
 
   let reverse;
   try {
@@ -140,9 +126,9 @@ export async function handleUserUploadRequest(
 
   return jsonResponse({
     success: true,
-    thumbnailUrl,
-    storageBucket: assetBucket,
-    storagePath: filePath,
+    thumbnailUrl: uploaded.url,
+    storageBucket: uploaded.record.bucket,
+    storagePath: uploaded.record.key,
     reverse
   });
 }

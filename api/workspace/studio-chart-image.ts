@@ -1,3 +1,4 @@
+import { putPublicMedia } from '../utils/media-storage/public-media.js';
 /**
  * Workspace Studio Chart Image API
  * POST: 使用 Nano Banana Pro（gemini-3.1-flash-image-preview）生成图表图片并上传 studio-assets
@@ -255,17 +256,10 @@ async function uploadToStudioAssets(
     bytes[i] = binaryString.charCodeAt(i);
   }
 
-  const { error } = await sb.storage.from('studio-assets').upload(filePath, bytes, {
-    contentType: mimeType,
-    cacheControl: '31536000',
-    upsert: false
+  const { url } = await putPublicMedia(sb, 'studio-assets', {
+    key: filePath, body: bytes, contentType: mimeType
   });
-  if (error) {
-    throw new Error(`Upload failed: ${error.message}`);
-  }
-
-  const { data } = sb.storage.from('studio-assets').getPublicUrl(filePath);
-  return data.publicUrl;
+  return url;
 }
 
 export default async function handler(request: Request) {

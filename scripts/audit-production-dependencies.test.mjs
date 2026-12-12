@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   evaluateAuditReport,
+  findI18nextAddResourceBundleSignalsInFiles,
   findImageSizeSignalsInFiles,
   findRscSignalsInFiles,
   shouldInspectAuditSource
@@ -27,6 +28,51 @@ const imageSizeJxlAdvisory = {
   severity: 'high',
   title: 'image-size JXL/HEIF parser infinite loop'
 };
+
+const i18nextDeepExtendAdvisory = {
+  github_advisory_id: 'GHSA-6jcc-5g8w-32mx',
+  module_name: 'i18next',
+  severity: 'moderate',
+  title: 'i18next deepExtend inherited built-in corruption'
+};
+
+
+test('ignores the verified non-applicable i18next deepExtend advisory', () => {
+  const result = evaluateAuditReport({
+    advisories: { 3000001: i18nextDeepExtendAdvisory }
+  });
+
+  assert.equal(result.ignored.length, 1);
+  assert.equal(result.actionable.length, 0);
+});
+
+test('blocks the i18next exemption when addResourceBundle appears', () => {
+  const result = evaluateAuditReport(
+    { advisories: { 3000001: i18nextDeepExtendAdvisory } },
+    {
+      i18nextAddResourceBundleSignals: [
+        "src/i18n/index.ts: addResourceBundle("
+      ]
+    }
+  );
+
+  assert.equal(result.ignored.length, 0);
+  assert.equal(result.actionable.length, 1);
+  assert.match(
+    result.actionable[0].reason,
+    /i18next addResourceBundle usage guard found/u
+  );
+});
+
+test('detects addResourceBundle calls in tracked sources', () => {
+  const signals = findI18nextAddResourceBundleSignalsInFiles({
+    'src/i18n/index.ts':
+      "i18n.addResourceBundle('en', 'common', data, true, true);",
+    'src/web/main.tsx': "import { useTranslation } from 'react-i18next';"
+  });
+
+  assert.equal(signals.length, 1);
+});
 
 test('ignores the verified non-applicable React Router RSC advisory', () => {
   const result = evaluateAuditReport({

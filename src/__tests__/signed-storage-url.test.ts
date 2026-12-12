@@ -61,11 +61,36 @@ describe('signed storage URL helpers', () => {
     });
   });
 
-  it('ignores public storage URLs', () => {
+  it('ignores public storage URLs for signed-url parsing', () => {
     expect(
       parseSupabaseSignedStorageUrl(
         'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case.webp'
       )
     ).toBeNull();
+  });
+
+  it('rewrites allowlisted public Supabase URLs onto the migrated public media route', async () => {
+    const client = {} as SupabaseClient;
+    const publicUrl =
+      'https://example.supabase.co/storage/v1/object/public/generated-images/prompt-case-covers/cover.webp';
+    await expect(
+      refreshSupabaseSignedStorageUrl(client, publicUrl)
+    ).resolves.toBe(
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fcover.webp'
+    );
+    await expect(
+      refreshSupabaseSignedStorageUrls(client, [publicUrl, publicUrl])
+    ).resolves.toEqual([
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fcover.webp',
+      'https://webtomind.com/api/media/public?key=supabase-migrated%2Fgenerated-images%2Fprompt-case-covers%2Fcover.webp'
+    ]);
+  });
+
+  it('leaves private-bucket public URLs unchanged', async () => {
+    const privatePublic =
+      'https://example.supabase.co/storage/v1/object/public/user-generated-images/user-1/a.webp';
+    await expect(
+      refreshSupabaseSignedStorageUrl({} as SupabaseClient, privatePublic)
+    ).resolves.toBe(privatePublic);
   });
 });

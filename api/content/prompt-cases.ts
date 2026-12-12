@@ -26,6 +26,7 @@ import {
   isSupabaseSignedStorageUrl,
   refreshSupabaseSignedStorageUrls
 } from '../utils/signed-storage-url';
+import { rewriteAllowlistedSupabasePublicMediaUrl } from '../../src/shared/migrated-public-media.js';
 import { pickPromptCaseDisplayTitle } from '../utils/prompt-case-display';
 import {
   SUBSCRIPTION_ACCESS_STATUSES,
@@ -188,6 +189,17 @@ function pickSinglePromptCaseRows(
   return [rows[0]];
 }
 
+/**
+ * List branches pass an empty storageUrlMap to skip signed-URL refresh, which
+ * also skipped the allowlisted public-media rewrite. Apply the rewrite at the
+ * output boundary so every branch returns same-origin migrated URLs for
+ * allowlisted generated-images public links. Signed URLs and private buckets
+ * are returned unchanged.
+ */
+function preferSameOriginPublicMediaUrl(url: string): string {
+  return rewriteAllowlistedSupabasePublicMediaUrl(url) || url;
+}
+
 async function mapPromptCase(
   item: Record<string, unknown>,
   options: {
@@ -205,12 +217,14 @@ async function mapPromptCase(
   const normalizedImageUrls = Array.from(
     new Set([...imageUrls, imageUrl].map((url) => url.trim()).filter(Boolean))
   );
-  const refreshedImageUrls = options.storageUrlMap
-    ? normalizedImageUrls.map((url) => options.storageUrlMap?.get(url) ?? url)
-    : await refreshSupabaseSignedStorageUrls(
-        options.supabase,
-        normalizedImageUrls
-      );
+  const refreshedImageUrls = (
+    options.storageUrlMap
+      ? normalizedImageUrls.map((url) => options.storageUrlMap?.get(url) ?? url)
+      : await refreshSupabaseSignedStorageUrls(
+          options.supabase,
+          normalizedImageUrls
+        )
+  ).map(preferSameOriginPublicMediaUrl);
   const availableImageUrls = refreshedImageUrls.filter(Boolean);
   const coverImageUrl = availableImageUrls[0] || '';
   const videoUrls = normalizeStringArray(item.video_urls);
@@ -218,12 +232,14 @@ async function mapPromptCase(
   const normalizedVideoUrls = Array.from(
     new Set([...videoUrls, videoUrl].map((url) => url.trim()).filter(Boolean))
   );
-  const refreshedVideoUrls = options.storageUrlMap
-    ? normalizedVideoUrls.map((url) => options.storageUrlMap?.get(url) ?? url)
-    : await refreshSupabaseSignedStorageUrls(
-        options.supabase,
-        normalizedVideoUrls
-      );
+  const refreshedVideoUrls = (
+    options.storageUrlMap
+      ? normalizedVideoUrls.map((url) => options.storageUrlMap?.get(url) ?? url)
+      : await refreshSupabaseSignedStorageUrls(
+          options.supabase,
+          normalizedVideoUrls
+        )
+  ).map(preferSameOriginPublicMediaUrl);
   const availableVideoUrls = refreshedVideoUrls.filter(Boolean);
   const mediaType =
     typeof item.media_type === 'string' && item.media_type.trim()

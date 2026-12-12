@@ -1,3 +1,4 @@
+import { parseR2SignedStorageUrl } from '../utils/media-storage/r2-s3-storage.js';
 import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import {
   sanitizeLegacyAutoNegativePrompt,
@@ -8,9 +9,12 @@ import { getCorsHeadersForRequest, getUserIdFromRequest } from '../utils/auth';
 import {
   buildClientMediaUrls,
   createMediaStorageAdapters,
+  downloadMediaObject,
+  getLegacyVariantLocator,
+  parseSupabaseObjectUrl,
+  parseMigratedMediaLocator,
   getVariantRecord,
   getVariantLocators,
-  locatorFromRecord,
   safeMarkMediaObjectsDeleted
 } from '../utils/media-storage/index.js';
 import type { MediaVariant } from '../utils/media-storage/index.js';
@@ -141,8 +145,9 @@ function inferMediaContentType(key: string, configured?: string): string {
 }
 
 async function downloadHistoryImageBytes(
-  adapter: ReturnType<typeof createMediaStorageAdapters>['r2'],
-  record: NonNullable<ReturnType<typeof getVariantRecord>>
+  adapters: ReturnType<typeof createMediaStorageAdapters>,
+  record: NonNullable<ReturnType<typeof getVariantRecord>>,
+  legacy: ReturnType<typeof getLegacyVariantLocator>
 ): Promise<ArrayBuffer | null> {
   const proxyUrl = process.env.LOCAL_R2_MEDIA_PROXY_URL?.trim();
   const proxyToken = process.env.LOCAL_R2_MEDIA_PROXY_TOKEN?.trim();
@@ -153,9 +158,9 @@ async function downloadHistoryImageBytes(
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${proxyToken}` }
     });
-    return response.ok ? response.arrayBuffer() : null;
+    if (response.ok) return response.arrayBuffer();
   }
-  return adapter?.downloadObject(locatorFromRecord(record)) || null;
+  return downloadMediaObject(adapters, record, legacy);
 }
 
 async function loadHistoryImageContent(
@@ -181,11 +186,10 @@ async function loadHistoryImageContent(
   }
 
   const row = data as Pick<ImageGenerationRow, 'id' | 'image_url' | 'metadata'>;
-  const record =
-    getVariantRecord(row.metadata, variant) ||
-    (variant !== 'original'
-      ? getVariantRecord(row.metadata, 'original')
-      : null);
+  const requestedRecord = getVariantRecord(row.metadata, variant);
+  const legacyUrl = variant === 'original' || !requestedRecord ? row.image_url : undefined;
+  const legacy = getLegacyVariantLocator(row.metadata, requestedRecord ? variant : 'original', legacyUrl);
+  const record = requestedRecord || getVariantRecord(row.metadata, 'original') || legacy;
   if (!record) {
     return jsonResponse(
       { error: 'Image storage metadata is unavailable' },
@@ -198,16 +202,7 @@ async function loadHistoryImageContent(
     supabase,
     defaultBucket: row.metadata?.storageBucket || 'user-generated-images'
   });
-  const adapter = adapters[record.provider];
-  if (!adapter) {
-    return jsonResponse(
-      { error: 'Image storage is unavailable' },
-      corsHeaders,
-      503
-    );
-  }
-
-  const bytes = await downloadHistoryImageBytes(adapter, record);
+  const bytes = await downloadHistoryImageBytes(adapters, record, legacy);
   if (!bytes) {
     return jsonResponse({ error: 'Image object not found' }, corsHeaders, 404);
   }
@@ -216,42 +211,12 @@ async function loadHistoryImageContent(
     status: 200,
     headers: {
       ...corsHeaders,
-      'Content-Type': inferMediaContentType(record.key, record.contentType),
+      'Content-Type': inferMediaContentType(record.key, 'contentType' in record ? String(record.contentType || '') : undefined),
       'Content-Length': String(bytes.byteLength),
       'Cache-Control': 'private, max-age=300, stale-while-revalidate=60',
       'X-Content-Type-Options': 'nosniff'
     }
   });
-}
-
-function extractStorageLookupFromImageUrl(
-  rawImageUrl: string
-): { bucket: string; path: string } | null {
-  const normalized = rawImageUrl.replace(/&amp;/g, '&').trim();
-  if (!normalized) return null;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(normalized);
-  } catch {
-    return null;
-  }
-
-  const markers = ['/storage/v1/object/sign/', '/storage/v1/object/public/'];
-  const marker = markers.find((item) => parsed.pathname.includes(item));
-  if (!marker) return null;
-
-  const encodedObjectPath = parsed.pathname.slice(
-    parsed.pathname.indexOf(marker) + marker.length
-  );
-  const objectPath = decodeURIComponent(encodedObjectPath);
-  const separatorIndex = objectPath.indexOf('/');
-  if (separatorIndex <= 0) return null;
-
-  return {
-    bucket: objectPath.slice(0, separatorIndex),
-    path: objectPath.slice(separatorIndex + 1)
-  };
 }
 
 async function toHistoryItem(
@@ -498,12 +463,13 @@ async function loadHistoryItemByImageUrl(
   imageUrl: string,
   corsHeaders: Record<string, string>
 ): Promise<Response> {
-  const lookup = extractStorageLookupFromImageUrl(imageUrl);
+  const r2 = parseR2SignedStorageUrl(imageUrl);
+  const lookup = r2 ? parseMigratedMediaLocator(r2) || r2 : parseSupabaseObjectUrl(imageUrl);
   if (!lookup) {
     return jsonResponse({ error: 'Unsupported image URL' }, corsHeaders, 400);
   }
 
-  if (!lookup.path.startsWith(`${userId}/`)) {
+  if (!lookup.key.startsWith(`${userId}/`)) {
     return jsonResponse({ error: 'Image not found' }, corsHeaders, 404);
   }
 
@@ -514,7 +480,7 @@ async function loadHistoryItemByImageUrl(
     )
     .eq('user_id', userId)
     .filter('metadata->>storageBucket', 'eq', lookup.bucket)
-    .filter('metadata->>storagePath', 'eq', lookup.path)
+    .filter('metadata->>storagePath', 'eq', lookup.key)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -522,7 +488,7 @@ async function loadHistoryItemByImageUrl(
   if (error) {
     console.error('[ImageHistory] item lookup by URL failed:', {
       bucket: lookup.bucket,
-      path: lookup.path,
+      path: lookup.key,
       error
     });
     return jsonResponse(

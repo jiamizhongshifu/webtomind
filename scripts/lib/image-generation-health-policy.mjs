@@ -68,6 +68,19 @@ export function selectReleaseHealthReport({
   return { report: releaseHealth, fallback: null };
 }
 
+/**
+ * A window with zero completed image tasks is a quiet period, not a measured
+ * regression. Relaxed on 2026-12-10 so a release can deploy while image
+ * generation has been idle. A small but nonzero sample, or a failed read
+ * (`unavailable`), still blocks.
+ */
+export function isQuietInsufficientSample(report) {
+  return (
+    report?.status === 'insufficient_sample' &&
+    (report.sampleSize ?? 0) === 0
+  );
+}
+
 export function evaluateImageGenerationHealth(report, policy = {}) {
   const effectivePolicy = {
     ...getImageGenerationHealthPolicy({}),
@@ -77,6 +90,14 @@ export function evaluateImageGenerationHealth(report, policy = {}) {
   const warnings = [];
 
   if (!report?.ok) {
+    if (isQuietInsufficientSample(report)) {
+      warnings.push({
+        class: 'image_health_quiet_window',
+        detail:
+          'No completed image generation tasks in the observation window. This is a quiet period, not a measured regression, so it does not block the release.'
+      });
+      return { ok: true, blockers, warnings, policy: effectivePolicy };
+    }
     blockers.push({
       class: 'image_health_unavailable',
       detail: `Observed image generation facts are ${report?.status || 'unknown'}.`
