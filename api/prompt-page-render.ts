@@ -12,6 +12,7 @@ import {
   evaluatePromptCaseSeoQuality,
   isPromptCaseGenerationVerified
 } from '../src/shared/prompt-seo-quality.js';
+import { AICZ_DEEP_LINKS } from '../src/shared/aicz-links.js';
 
 const SITE_URL = 'https://webtomind.com';
 const FALLBACK_IMAGE = `${SITE_URL}/icons/icon128.png`;
@@ -814,6 +815,15 @@ function renderPromptSeoBody(
       </section>`
           : ''
       }
+      <section class="prompt-detail-ssr-section">
+        <h2>${isEnglish ? 'AI membership resources' : 'AI 会员与代充资源'}</h2>
+        <div class="prompt-detail-ssr-topics">${AICZ_DEEP_LINKS.map(
+          (item) =>
+            `<a href="${escapeHtml(item.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+              isEnglish ? item.label.en : item.label.zh
+            )}</a>`
+        ).join('')}</div>
+      </section>
     </div>
   </main>`;
 }

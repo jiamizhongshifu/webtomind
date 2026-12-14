@@ -5,6 +5,7 @@ import { applySeo } from '../lib/seo';
 import { USE_CASE_TUTORIALS } from '../data/marketing-content';
 import { CreateWorkspaceFrame } from '@/web/components/image-create/CreateWorkspaceFrame';
 import { MarketingArticleRecommendations } from '@/web/components/MarketingArticleRecommendations';
+import { PromptQuickCopyStrip } from '@/web/components/PromptQuickCopyStrip';
 import { useMarketingLocale } from '../lib/marketing-locale';
 import '../styles/usecases-workspace.css';
 export function UseCaseDetailPage() {
@@ -22,7 +23,7 @@ export function UseCaseDetailPage() {
     const enHref = `${window.location.origin}/en-US/blog/${tutorial.slug}`;
 
     return applySeo({
-      title: `${title} | WebToMind`,
+      title: [...title].length >= 50 ? title : `${title} | WebToMind`,
       description,
       canonical,
       ogType: 'article',
@@ -68,6 +69,13 @@ export function UseCaseDetailPage() {
       href: isZh ? item.href.zh : item.href.en,
       variant: item.variant || 'secondary'
     })) || [];
+  const quickCopyPrompts =
+    tutorial.quickCopyPrompts?.map((item) => ({
+      id: item.id,
+      title: isZh ? item.title.zh : item.title.en,
+      model: item.model,
+      prompt: isZh ? item.prompt.zh : item.prompt.en
+    })) || [];
 
   return (
     <CreateWorkspaceFrame className="usecases-detail-route">
@@ -105,6 +113,18 @@ export function UseCaseDetailPage() {
               {isZh ? tutorial.difficulty.zh : tutorial.difficulty.en}
             </span>
           </div>
+
+          {quickCopyPrompts.length > 0 && (
+            <PromptQuickCopyStrip
+              heading={
+                isZh
+                  ? '可一键复制的提示词示例'
+                  : 'Copy-ready prompt examples'
+              }
+              items={quickCopyPrompts}
+              isZh={isZh}
+            />
+          )}
 
           <section className="usecases-detail-section">
             <h2>{isZh ? '执行步骤' : 'Execution Steps'}</h2>

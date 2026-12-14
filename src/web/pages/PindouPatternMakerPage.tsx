@@ -243,6 +243,15 @@ function getText(isZh: boolean) {
         href: '/blog/mard-bead-color-chart'
       },
       {
+        label: isZh
+          ? 'COCO / 漫漫 / 盼盼 / 咪小窝与 MARD 色号互转对照表'
+          : 'COCO, Manman, Panpan & Mixiaowo to MARD conversion chart',
+        description: isZh
+          ? '按 291 色真实色卡快速互查五大品牌色号，跨品牌补豆不买错。'
+          : 'Convert all 291 bead codes across MARD, COCO, Manman, Panpan and Mixiaowo.',
+        href: '/blog/pindou-brand-color-code-conversion'
+      },
+      {
         label: isZh ? '打印拼豆图纸' : 'Print a bead chart',
         description: isZh
           ? '了解 300 DPI、A4 与大图分页，减少打印返工。'

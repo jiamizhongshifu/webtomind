@@ -34,6 +34,18 @@ export function MarketingFooter() {
             locale={locale}
             className="marketing-footer-link"
           />
+          <AiRechargeLink
+            placement="footer"
+            targetPath="/claude"
+            locale={locale}
+            className="marketing-footer-link"
+          />
+          <AiRechargeLink
+            placement="footer"
+            targetPath="/guides"
+            locale={locale}
+            className="marketing-footer-link"
+          />
           <SiSkillLink
             placement="footer"
             locale={locale}

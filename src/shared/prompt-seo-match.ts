@@ -886,7 +886,7 @@ const PROMPT_SEO_PUBLIC_CASES: PromptSeoPublicCase[] = [
     category: 'poster',
     packageSlug: 'gta-6-cover-girls-prompts',
     commercialIntent:
-      "GPT Image 2 prompt example for GTA 6's cover girls search intent, original adult female protagonist game cover art and open-world poster exploration.",
+      'GPT Image 2 prompt example for original adult female protagonist open-world game cover art and sunset poster exploration.',
     promptPreview:
       "GTA 6's cover girls prompt structure with an original adult female protagonist, fictional neon coastal city, sunset skyline, unbranded sports cars, title-safe sky space and no recognizable IP.",
     imageUrl:
@@ -907,7 +907,7 @@ const PROMPT_SEO_PUBLIC_CASES: PromptSeoPublicCase[] = [
     category: 'poster',
     packageSlug: 'gta-6-cover-girls-prompts',
     commercialIntent:
-      "GPT Image 2 prompt example for GTA 6's cover girls search intent, original adult female protagonist game cover art and open-world poster exploration.",
+      'GPT Image 2 prompt example for original adult female protagonist open-world game cover art and sunset poster exploration.',
     promptPreview:
       "GTA 6's cover girls prompt structure with an original adult female protagonist, fictional neon coastal city, sunset skyline, unbranded sports cars, title-safe sky space and no recognizable IP.",
     imageUrl:
@@ -970,7 +970,7 @@ const PROMPT_SEO_PUBLIC_CASES: PromptSeoPublicCase[] = [
     category: 'poster',
     packageSlug: 'gta-6-cover-girls-prompts',
     commercialIntent:
-      "GPT Image 2 prompt example for GTA 6's cover girls long-tail SEO, original female ensemble game cover art, marina city posters and box-art concepts.",
+      'GPT Image 2 prompt example for original female ensemble open-world game cover art, marina city posters and box-art concepts.',
     promptPreview:
       "GTA 6's cover girls ensemble prompt with three original adult female protagonists, tropical marina skyline, unbranded convertible, sunset reflections, and cover-safe composition.",
     imageUrl:
@@ -991,7 +991,7 @@ const PROMPT_SEO_PUBLIC_CASES: PromptSeoPublicCase[] = [
     category: 'poster',
     packageSlug: 'gta-6-cover-girls-prompts',
     commercialIntent:
-      "GPT Image 2 prompt example for GTA 6's cover girls long-tail SEO, original female ensemble game cover art, marina city posters and box-art concepts.",
+      'GPT Image 2 prompt example for original female ensemble open-world game cover art, marina city posters and box-art concepts.',
     promptPreview:
       "GTA 6's cover girls ensemble prompt with three original adult female protagonists, tropical marina skyline, unbranded convertible, sunset reflections, and cover-safe composition.",
     imageUrl:

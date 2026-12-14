@@ -93,6 +93,11 @@ import { applySeo } from '../lib/seo';
 import { useMarketingLocale } from '../lib/marketing-locale';
 import { SiSkillLink } from '../components/SiSkillLink';
 import { AiRechargeLink } from '../components/AiRechargeLink';
+import {
+  PromptQuickCopyStrip,
+  type QuickCopyPromptCardItem
+} from '../components/PromptQuickCopyStrip';
+import { isPromptSeoAliasPath } from '@/shared/seo-route-paths';
 import { PromptLibraryShellNav } from './prompt-library/PromptLibraryShellNav';
 import {
   buildPromptTextForVisualRecipe,
@@ -1104,7 +1109,11 @@ function getRelatedSeoLinks(
 
   if (page) {
     const directLinks = (page.relatedLinks || []).map((item) => ({
-      href: `/${locale}${item.path}`,
+      href:
+        isPromptSeoAliasPath(item.path) ||
+        /^\/(?:zh-CN|en-US)(?:\/|$)/.test(item.path)
+          ? item.path
+          : `/${locale}${item.path}`,
       label: text(item.title, isZh)
     }));
     return [
@@ -1122,6 +1131,17 @@ function getRelatedSeoLinks(
         'Prompt 生成器'
       )
     ];
+  }
+
+  if (routeAlias?.relatedLinks && routeAlias.relatedLinks.length > 0) {
+    return routeAlias.relatedLinks.map((item) => ({
+      href:
+        isPromptSeoAliasPath(item.path) ||
+        /^\/(?:zh-CN|en-US)(?:\/|$)/.test(item.path)
+          ? item.path
+          : `/${locale}${item.path}`,
+      label: text(item.title, isZh)
+    }));
   }
 
   return [];
@@ -2242,6 +2262,16 @@ export function PromptSeoLandingPage({
     () => currentPage?.examples || richAlias?.examples || [],
     [currentPage, richAlias]
   );
+  const quickCopyPrompts = useMemo<QuickCopyPromptCardItem[]>(() => {
+    const source =
+      routeAlias?.quickCopyPrompts || currentPage?.quickCopyPrompts || [];
+    return source.map((item) => ({
+      id: item.id,
+      title: text(item.title, isZh),
+      model: item.model,
+      prompt: text(item.prompt, isZh)
+    }));
+  }, [currentPage, isZh, routeAlias]);
   const richSections = useMemo(
     () => currentPage?.sections || richAlias?.sections || [],
     [currentPage, richAlias]
@@ -3438,6 +3468,18 @@ export function PromptSeoLandingPage({
             />
           </div>
         </header>
+
+        {!isFavoritesPromptView && quickCopyPrompts.length > 0 && (
+          <PromptQuickCopyStrip
+            heading={
+              isZh
+                ? '首屏可一键复制提示词模板'
+                : 'Copy-ready prompt templates'
+            }
+            items={quickCopyPrompts}
+            isZh={isZh}
+          />
+        )}
 
         <>
           {isFavoritesPromptView ? (

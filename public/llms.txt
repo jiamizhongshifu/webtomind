@@ -17,6 +17,7 @@
 - [拼豆新手入门指南](https://webtomind.com/zh-CN/blog/pindou-beginner-guide): How to pick a palette, set grid width and control color count for your first printable chart.
 - [拼豆怎么熨：熨烫技巧与常见问题](https://webtomind.com/zh-CN/blog/pindou-ironing-guide): Temperature, technique and fixes for ironing fuse beads without warping.
 - [MARD 拼豆色号对照表（291 色）怎么用](https://webtomind.com/zh-CN/blog/mard-bead-color-chart): How to read MARD/COCO/Manman/Panpan/Mixiaowo color codes and buy exactly the colors you need.
+- [COCO / 漫漫 / 盼盼 / 咪小窝拼豆色号与 MARD 互转对照表（291 色）](https://webtomind.com/zh-CN/blog/pindou-brand-color-code-conversion): Cross-brand 291-color conversion table mapping MARD, COCO, Manman, Panpan and Mixiaowo fuse-bead codes with HEX swatches and direct generator switching.
 - [拼豆图纸怎么打印](https://webtomind.com/zh-CN/blog/pindou-printing-guide): Print settings, A4 pagination and blueprint tips for bead charts.
 - [拼豆尺寸怎么选：5mm 与 2.6mm 的区别](https://webtomind.com/zh-CN/blog/pindou-bead-size-guide): When to choose 5mm vs 2.6mm beads and 72 vs 168-color planning.
 
@@ -31,6 +32,11 @@
 
 - [AI 图片生成与 Prompt 案例库](https://webtomind.com/zh-CN/prompts): Reusable AI image prompts and visual recipes for image models.
 - [AI Image Prompt Library (EN)](https://webtomind.com/en-US/prompts)
+- [AI Image Prompt Examples Guide (5 Templates)](https://webtomind.com/en-US/blog/ai-image-prompt-examples-guide): Five copy-ready prompt templates for GPT Image 2, Nano Banana, Flux and Seedream.
+- [GTA 6 Art Style & Full Body Character Prompt Guide](https://webtomind.com/gta-6-art-style-prompts): Breakdown of the GTA 6 painted key-art style plus 5 copy-ready full-body character and cover prompts.
+- [GTA 6 Cover Girls Prompts (4 Templates)](https://webtomind.com/gta-6-cover-girls-prompts): Four copy-ready open-world female protagonist cover prompts for GPT Image 2, Flux and Nano Banana.
+- [Portrait Prompts (5 Templates)](https://webtomind.com/portrait-prompts): Five realistic AI portrait prompt templates for headshots, editorial and golden-hour photography.
+- [Nano Banana Prompts (5 Templates)](https://webtomind.com/nano-banana-prompts): Five tested Nano Banana prompt templates for social covers, portraits, products and characters.
 - [价格与积分套餐](https://webtomind.com/zh-CN/pricing)
 - [WebToMind Overview](https://webtomind.com/zh-CN/overview)
 

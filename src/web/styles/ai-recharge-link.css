@@ -10,9 +10,10 @@
 
 .ai-recharge-link--banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   margin: 16px 0;
   padding: 14px 18px;
   border: 1px solid var(--web-border-default, #ddd7cf);
@@ -20,6 +21,13 @@
   background: var(--web-bg-card, #fff);
   color: var(--web-text-primary, #20201e);
   text-align: left;
+}
+
+.ai-recharge-link__main {
+  flex: 1 1 240px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
 }
 
 .ai-recharge-link__copy {
@@ -39,6 +47,32 @@
   color: var(--web-text-secondary, #62625c);
 }
 
+.ai-recharge-link__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ai-recharge-link__subaction {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--web-border-default, #ddd7cf);
+  border-radius: var(--radius-md, 12px);
+  color: var(--web-text-primary, #20201e);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ai-recharge-link__subaction:hover {
+  border-color: var(--web-text-secondary, #62625c);
+}
+
 .ai-recharge-link__action {
   display: inline-flex;
   flex-shrink: 0;
@@ -51,6 +85,7 @@
   color: var(--web-action-primary-text, #fff);
   font-size: 12px;
   font-weight: 600;
+  text-decoration: none;
   white-space: nowrap;
 }
 
@@ -58,9 +93,32 @@
   border-color: var(--web-text-secondary, #62625c);
 }
 
-.ai-recharge-link:focus-visible {
+.ai-recharge-link:focus-visible,
+.ai-recharge-link__main:focus-visible,
+.ai-recharge-link__subaction:focus-visible,
+.ai-recharge-link__action:focus-visible {
   outline: 2px solid var(--web-text-primary, #242424);
-  outline-offset: 4px;
+  outline-offset: 3px;
+}
+
+.dark .ai-recharge-link--banner {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(34, 34, 36, 0.8);
+  color: #f5f5f7;
+}
+
+.dark .ai-recharge-link__copy > span {
+  color: #aeaeb2;
+}
+
+.dark .ai-recharge-link__subaction {
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+}
+
+.dark .ai-recharge-link__action {
+  background: #f5f5f7;
+  color: #1d1d1f;
 }
 
 @media (max-width: 480px) {

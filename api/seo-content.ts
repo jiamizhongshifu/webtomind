@@ -9,11 +9,19 @@ export type LocalizedText = {
   en: string;
 };
 
+export type SeoQuickCopyPrompt = {
+  id: string;
+  title: LocalizedText;
+  model?: string;
+  prompt: LocalizedText;
+};
+
 export type SeoUseCase = {
   slug: string;
   title: LocalizedText;
   summary: LocalizedText;
   coverImage?: string;
+  quickCopyPrompts?: SeoQuickCopyPrompt[];
   steps: LocalizedText[];
   faq?: Array<{
     question: LocalizedText;
@@ -40,6 +48,11 @@ export type SeoBlogPost = {
     href: string;
     kind: SeoBlogCtaKind;
   };
+  relatedLinks?: Array<{
+    path: string;
+    title: LocalizedText;
+    description: LocalizedText;
+  }>;
   coverImage?: string;
   date: string;
   author: LocalizedText;
@@ -375,13 +388,75 @@ export const SEO_USE_CASES: SeoUseCase[] = [
   {
     slug: 'ai-image-prompt-examples-guide',
     title: {
-      zh: 'AI 图片提示词案例指南',
-      en: 'AI Image Prompt Examples Guide'
+      zh: 'AI 图片提示词案例指南：5 套可一键复制模板',
+      en: 'AI Image Prompt Examples Guide: 5 Copy-Ready Templates'
     },
     summary: {
-      zh: '用主体、场景、构图、镜头、光影、材质、风格和约束拆解可复用的 AI image prompt examples 与 picture prompt examples。',
-      en: 'Break reusable AI image prompt and picture prompt examples into subject, scene, composition, lens, lighting, material, style and constraints.'
+      zh: '精选 5 套可一键复制的 AI 图片提示词模板，适配 GPT Image 2、Nano Banana、Flux 与 Seedream，拆解主体、镜头与光影槽位，免登录直接改写。',
+      en: 'Copy 5 proven AI image prompt examples and picture prompt templates for GPT Image 2, Nano Banana, Flux and Seedream. Free, no login required.'
     },
+    quickCopyPrompts: [
+      {
+        id: 'guide-product-hero',
+        title: {
+          zh: '电商商品棚拍主图模板',
+          en: 'Studio E-Commerce Product Hero'
+        },
+        model: 'GPT Image 2 / Seedream',
+        prompt: {
+          zh: '1:1 商业商品棚拍主图，无品牌琥珀色玻璃滴管精华瓶置于米白洞石台面，斜射清晨柔光拉出干净长投影，表面点缀细微水珠，右侧保留 35% 干净浅米色留白用于文案排版，写实玻璃质感，无文字、无水印、无 logo。',
+          en: '1:1 commercial studio product hero shot of an unbranded amber glass dropper serum bottle resting on a warm travertine block, soft angled morning key light casting crisp shadows, subtle water droplets on glass, clean 35% right-side negative space for ad copy, realistic reflections, no readable text, no logos.'
+        }
+      },
+      {
+        id: 'guide-editorial-portrait',
+        title: {
+          zh: '自然窗光写实人像模板',
+          en: 'Natural-Light Editorial Portrait'
+        },
+        model: 'GPT Image 2 / Flux',
+        prompt: {
+          zh: '3:4 真实编辑风半身人像，成年女性设计师身穿燕麦色针织开衫站在明亮工作室窗边，柔和侧逆自然光，85mm f/2.0 浅景深，真实毛孔与发丝细节，自然微笑表情，中性极简浅灰墙面背景，无过度磨皮、无文字、无水印。',
+          en: '3:4 editorial half-body portrait of an adult female product designer in an oatmeal knit cardigan beside a sunlit studio window, soft directional daylight, 85mm f/2.0 shallow depth of field, authentic skin texture and hair detail, calm natural expression, clean light-gray studio wall, no over-smoothing, no text.'
+        }
+      },
+      {
+        id: 'guide-social-cover',
+        title: {
+          zh: '9:16 社媒封面底图（含标题安全区）',
+          en: '9:16 Social Cover with Title-Safe Space'
+        },
+        model: 'Nano Banana / GPT Image 2',
+        prompt: {
+          zh: '9:16 竖版社媒封面底图，极简木质工作台俯拍，摆放陶瓷手冲咖啡杯、打开的素描本和暖色台灯，顶部 30% 保留纯奶油白空白区域方便后期放标题，温暖清晨阳光，清晰聚焦，无文字、无杂乱小物件、无品牌标识。',
+          en: '9:16 vertical social cover base, top-down desk flat lay with a matte ceramic coffee cup, open sketchbook and brass desk lamp on warm oak, clean cream surface occupying the upper 30% for headline typography, crisp morning sunlight, clean composition, no text, no logos.'
+        }
+      },
+      {
+        id: 'guide-character-sheet',
+        title: {
+          zh: '角色一致性三视图模板',
+          en: 'Consistent Character Reference Sheet'
+        },
+        model: 'Nano Banana / Flux',
+        prompt: {
+          zh: '16:9 原创角色三视图设定图，同一位成年男性科幻机械师的正面、侧面与背面全身站姿，海军蓝工装夹克、铜色护腕、灰色束脚裤与黑色短靴，统一面部识别特征、体型比例与色彩，纯浅灰无缝背景，利落半写实插画上色，无文字标注。',
+          en: '16:9 original character reference sheet showing the same adult male sci-fi mechanic in front, side and back full-body views, navy utility jacket, copper bracer, slate cargo pants and black work boots, locked facial features and proportions across all poses, flat light-gray backdrop, crisp semi-realistic illustration, no text labels.'
+        }
+      },
+      {
+        id: 'guide-cinematic-scene',
+        title: {
+          zh: '电影感建筑空间场景模板',
+          en: 'Cinematic Architectural Interior Scene'
+        },
+        model: 'Flux / Seedream',
+        prompt: {
+          zh: '16:9 电影感建筑空间广角画面，黄昏时分极简日式清水混凝土海景书屋，落地玻璃窗外是琥珀色日落海面，室内暖黄间接灯光照亮原木长书架与阅读长桌，24mm 建筑摄影镜头横平竖直无畸变，柔和胶片颗粒与空气透视，无人物、无文字、无水印。',
+          en: '16:9 cinematic architectural wide shot of a minimalist concrete seaside library at dusk, floor-to-ceiling glass framing an amber sunset horizon, warm indirect interior lighting illuminating timber bookshelves and a long reading table, 24mm architectural lens with straight vertical lines, subtle film grain, no people, no text, no watermark.'
+        }
+      }
+    ],
     steps: [
       {
         zh: '先明确图片用途，例如商品图、海报、人像、角色设定或社媒封面。',
@@ -677,8 +752,8 @@ export const SEO_USE_CASES: SeoUseCase[] = [
           en: 'What is the relationship between WebToMind and DeepSeek Harness?'
         },
         answer: {
-          zh: '无关联。WebToMind 只承接关键词检索与创作者工作流内容，帮助用户把热点资料转成可复用的研究模板和内容素材。',
-          en: 'None. WebToMind only serves the search intent and creator workflows, helping users turn hot-topic research into reusable templates and content assets.'
+          zh: '无关联。WebToMind 仅提供中立的资料整理与创作者工作流模板，帮助用户把热点信息转成可复用的内容素材。',
+          en: 'None. WebToMind provides neutral research notes and reusable creator workflow templates to help users turn trending topics into structured content assets.'
         }
       }
     ]
@@ -1184,8 +1259,8 @@ export const SEO_USE_CASES: SeoUseCase[] = [
         en: 'Put all avoid-type constraints in the negative prompt: avoid childlike appearance, explicit content, watermarks, readable text and over-smoothing.'
       },
       {
-        zh: '保存成功组合为模板，把 NSFW 搜索意图转化为可复用的 boudoir、glamour、泳装等审美向案例。',
-        en: 'Save winning combos as templates and turn NSFW search intent into reusable boudoir, glamour or swimwear cases.'
+        zh: '保存成功组合为模板，转化为可复用的 boudoir、glamour、泳装等审美向案例。',
+        en: 'Save winning combos as reusable boudoir, glamour or swimwear portrait templates.'
       }
     ],
     faq: [
@@ -1783,7 +1858,102 @@ export const SEO_BLOG_POSTS: SeoBlogPost[] = [
         codes: PINDOU_COLOR_CHART_SYSTEMS.map((system) => row.systems[system])
       }))
     },
+    cta: {
+      title: {
+        zh: '打开拼豆图案生成器',
+        en: 'Open the bead pattern maker'
+      },
+      href: '/tools/pindou-pattern-maker',
+      kind: 'try_tool'
+    },
+    relatedLinks: [
+      {
+        path: '/blog/pindou-brand-color-code-conversion',
+        title: {
+          zh: 'COCO / 漫漫 / 盼盼 / 咪小窝与 MARD 色号互转对照表',
+          en: 'COCO, Manman, Panpan & Mixiaowo to MARD Conversion Chart'
+        },
+        description: {
+          zh: '把 MARD 图纸色号一键换算成 COCO、漫漫、盼盼或咪小窝，跨品牌补豆不买错。',
+          en: 'Convert all 291 bead color codes between MARD, COCO, Manman, Panpan and Mixiaowo.'
+        }
+      }
+    ],
     date: '2026-08-11',
+    author: { zh: 'WebToMind 团队', en: 'WebToMind Team' }
+  },
+  {
+    slug: 'pindou-brand-color-code-conversion',
+    title: {
+      zh: 'COCO / 漫漫 / 盼盼 / 咪小窝拼豆色号与 MARD 互转对照表（291 色）',
+      en: 'COCO, Manman, Panpan & Mixiaowo to MARD Bead Color Chart (291)'
+    },
+    excerpt: {
+      zh: '提供 291 色 MARD 与 COCO、漫漫、盼盼、咪小窝拼豆色号互转对照表，支持按色号与 HEX 速查，并可直达拼豆生成器按品牌切换色板。',
+      en: 'Convert 291 fuse-bead color codes across MARD, COCO, Manman, Panpan and Mixiaowo with HEX swatches, then switch palettes free in our bead maker.'
+    },
+    body: [
+      {
+        zh: '很多拼豆图纸默认标的是 MARD 291 色号，但手里囤的珠子可能是 COCO、漫漫、盼盼或咪小窝。为了避免跨品牌补豆买错色，本页直接复用 WebToMind 拼豆生成器内置的 291 色标准色卡，把同一标准色（同一 HEX 色值）在五大品牌里的对应色号并排对照。',
+        en: 'Many fuse-bead patterns list MARD 291 codes while your storage box holds COCO, Manman, Panpan or Mixiaowo beads. This page reuses the exact 291-color dataset from the WebToMind bead pattern maker so every HEX swatch maps directly across all five brands.'
+      },
+      {
+        zh: '五个品牌的命名规律各有特点：MARD（如 A01、H07、ZG1）与 COCO（如 E02、B09、GB1）均采用字母加两位数字；漫漫包含单字母色系以及 DH、IC、YX、ZG 等系列前缀；盼盼为 1–291 纯数字编号；咪小窝大部分使用数字编号，部分夜光/珠光特殊色保留 W2–W5 与 ZG1–ZG8 前缀。',
+        en: 'Each brand follows its own coding pattern: MARD (A01, H07, ZG1) and COCO (E02, B09, GB1) pair letters with two-digit numbers; Manman uses letter groups plus DH, IC, YX and ZG prefixes; Panpan uses numeric codes 1–291; Mixiaowo is mostly numeric while keeping W2–W5 and ZG1–ZG8 prefixes for specialty series.'
+      },
+      {
+        zh: '常见高频基础色实测对照示例（均取自下方 291 色真实数据表）：纯黑 #000000 为 MARD H07 ↔ COCO B09 ↔ 漫漫 F7 ↔ 盼盼 14 ↔ 咪小窝 14；纯白 #FEFFFF 为 MARD H02 ↔ COCO A01 ↔ 漫漫 F2 ↔ 盼盼 1 ↔ 咪小窝 1；浅黄 #FAF4C8 为 MARD A01 ↔ COCO E02 ↔ 漫漫 E2 ↔ 盼盼 65 ↔ 咪小窝 77；正红 #E7002F 为 MARD F05 ↔ COCO C07 ↔ 漫漫 A5 ↔ 盼盼 5 ↔ 咪小窝 5；浅肤色 #FFE2CE 为 MARD G01 ↔ COCO Z02 ↔ 漫漫 E3 ↔ 盼盼 76 ↔ 咪小窝 81；珠光粉 #DAABB3 为 MARD ZG1 ↔ COCO GB1 ↔ 漫漫 ZG1 ↔ 盼盼 254 ↔ 咪小窝 ZG1。',
+        en: 'Verified staple examples from the 291-color chart below: Black #000000 maps to MARD H07, COCO B09, Manman F7, Panpan 14, Mixiaowo 14; Pure White #FEFFFF maps to MARD H02, COCO A01, Manman F2, Panpan 1, Mixiaowo 1; Light Yellow #FAF4C8 maps to MARD A01, COCO E02, Manman E2, Panpan 65, Mixiaowo 77; True Red #E7002F maps to MARD F05, COCO C07, Manman A5, Panpan 5, Mixiaowo 5; Fair Skin #FFE2CE maps to MARD G01, COCO Z02, Manman E3, Panpan 76, Mixiaowo 81.'
+      },
+      {
+        zh: '需特别留意一个色号空缺：深灰棕 #55514C 在 MARD 为 R13、COCO 为 L13、盼盼与咪小窝均为 152，而漫漫色系中无对应编号（表中标为“-”），遇到该色号时建议用相近灰棕色替代或在生成器内直接合并相近色。',
+        en: 'Note one gap in the 291-color matrix: dark warm gray #55514C maps to MARD R13, COCO L13, Panpan 152 and Mixiaowo 152, while Manman has no direct equivalent (marked "-"). Substitute an adjacent neutral shade or merge similar colors inside the generator.'
+      },
+      {
+        zh: '如果你不想手工逐格查表，直接打开 WebToMind 免费拼豆图案生成器，上传图片后在色板里选中 MARD、COCO、漫漫、盼盼或咪小窝任意一套，图纸每格标号、PNG/PDF 分页蓝图与 CSV 采购清单会自动按目标品牌色号输出。想系统了解 MARD 291 色分组规则，可配合阅读 MARD 拼豆色号对照表指南。',
+        en: 'To skip manual lookups, open the free WebToMind bead pattern maker and select MARD, COCO, Manman, Panpan or Mixiaowo directly—every cell label, PNG/PDF worksheet and CSV shopping list exports in your chosen brand automatically. Pair this table with our MARD 291-color guide to learn code groupings.'
+      }
+    ],
+    colorChart: {
+      systems: [...PINDOU_COLOR_CHART_SYSTEMS],
+      rows: PINDOU_COLOR_CHART_ROWS.map((row) => ({
+        hex: row.hex,
+        codes: PINDOU_COLOR_CHART_SYSTEMS.map((system) => row.systems[system])
+      }))
+    },
+    cta: {
+      title: {
+        zh: '打开拼豆图案生成器（支持五套品牌色板直出）',
+        en: 'Open the bead pattern maker (5 Chinese brand palettes built in)'
+      },
+      href: '/tools/pindou-pattern-maker',
+      kind: 'try_tool'
+    },
+    relatedLinks: [
+      {
+        path: '/tools/pindou-pattern-maker',
+        title: {
+          zh: '免费在线拼豆图案生成器',
+          en: 'Free Online Bead Pattern Maker'
+        },
+        description: {
+          zh: '上传照片即可一键切换 MARD、COCO、漫漫、盼盼、咪小窝色板并导出 PNG/CSV/PDF 图纸。',
+          en: 'Convert photos locally with MARD, COCO, Manman, Panpan and Mixiaowo palettes and export PNG/CSV/PDF.'
+        }
+      },
+      {
+        path: '/blog/mard-bead-color-chart',
+        title: {
+          zh: 'MARD 拼豆色号对照表（291 色）怎么用',
+          en: 'MARD Bead Color Chart (291 Colors) Guide'
+        },
+        description: {
+          zh: '了解 MARD 字母与数字色系规则、备料清单读法与批次色差注意点。',
+          en: 'Learn MARD letter-number color grouping, shopping lists and batch consistency tips.'
+        }
+      }
+    ],
+    date: '2026-12-14',
     author: { zh: 'WebToMind 团队', en: 'WebToMind Team' }
   },
   {

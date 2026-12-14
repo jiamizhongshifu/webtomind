@@ -27,6 +27,13 @@ export type PromptSeoRelatedLink = {
   description: LocalizedText;
 };
 
+export type PromptSeoQuickCopyItem = {
+  id: string;
+  title: LocalizedText;
+  model?: string;
+  prompt: LocalizedText;
+};
+
 export type PromptSeoPage = {
   type: PromptSeoPageType;
   slug: string;
@@ -37,6 +44,7 @@ export type PromptSeoPage = {
   keywords: PromptSeoKeywordSet;
   workflow: LocalizedText[];
   examples: LocalizedText[];
+  quickCopyPrompts?: PromptSeoQuickCopyItem[];
   sections?: PromptSeoContentSection[];
   relatedLinks?: PromptSeoRelatedLink[];
   faq: PromptSeoFaqItem[];
@@ -59,6 +67,7 @@ export type PromptSeoAlias = {
   keywords?: PromptSeoKeywordSet;
   workflow?: LocalizedText[];
   examples?: LocalizedText[];
+  quickCopyPrompts?: PromptSeoQuickCopyItem[];
   sections?: PromptSeoContentSection[];
   relatedLinks?: PromptSeoRelatedLink[];
   faq?: PromptSeoFaqItem[];
@@ -496,8 +505,8 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
           en: 'How is this related to /en-US/prompts?'
         },
         answer: {
-          zh: '两者服务同一组搜索意图，canonical 指向 /en-US/prompts，避免重复内容分散权重。',
-          en: 'They serve the same search intent, and the canonical points to /en-US/prompts to avoid splitting ranking signals.'
+          zh: '两者展示同一套提示词案例库，你可以直接前往 /en-US/prompts 浏览全部模板。',
+          en: 'Both pages share the same prompt library, with /en-US/prompts as the main hub for browsing every template.'
         }
       }
     ]
@@ -616,8 +625,8 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
           en: 'Does the free gallery alias appear in the sitemap?'
         },
         answer: {
-          zh: '不会。它 canonical 到 /en-US/prompts，sitemap 只保留主页面，避免重复页面分散权重。',
-          en: 'No. It canonicalizes to /en-US/prompts, and the sitemap keeps only the main page to avoid splitting ranking signals.'
+          zh: '全部免费图库模板都汇总在 /en-US/prompts 主页面，方便统一筛选、复制和复用。',
+          en: 'All free gallery templates are consolidated under /en-US/prompts so you can filter, copy and reuse every case in one place.'
         }
       }
     ]
@@ -636,8 +645,8 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     },
     badge: { zh: '图片转 Prompt', en: 'Image to prompt' },
     intent: {
-      zh: '承接 image to prompt generator、图片转 prompt、从图片生成提示词等长尾搜索。',
-      en: 'Targets image to prompt generator, image to prompt and prompt from image search intent.'
+      zh: '帮助你把任意参考图反推成可编辑的主体、场景、镜头、光影和风格提示词。',
+      en: 'Turn any reference image into editable subject, scene, lens, lighting and style prompt slots.'
     },
     keywords: {
       zh: ['image to prompt generator', '图片转 prompt', '从图片生成提示词'],
@@ -1030,13 +1039,75 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     path: '/nano-banana-prompts',
     canonicalPath: '/nano-banana-prompts',
     title: {
-      zh: 'Nano Banana Prompts 案例库',
-      en: 'Nano Banana Prompts'
+      zh: 'Nano Banana 提示词库：5 套可一键复制模板',
+      en: 'Nano Banana Prompts: 5 Copy-Ready Image Templates'
     },
     description: {
-      zh: '整理 Nano Banana prompts、模型设置和可复用案例，适合社媒封面、AI 写真和角色图。',
-      en: 'Nano Banana prompts, model settings and reusable examples for social covers, AI portraits and character images.'
+      zh: '精选 5 套实测可用的 Nano Banana 生图提示词，涵盖社媒封面、人像、商品图与角色图，兼容 GPT Image 2，免登录即可一键复制使用。',
+      en: 'Copy 5 tested Nano Banana prompt templates for portraits, social covers, product shots and characters—also works in GPT Image 2. No login required.'
     },
+    quickCopyPrompts: [
+      {
+        id: 'nb-social-cover',
+        title: {
+          zh: '明亮社媒竖版封面（带标题留白）',
+          en: 'Bright 9:16 Social Cover with Title Space'
+        },
+        model: 'Nano Banana / GPT Image 2',
+        prompt: {
+          zh: '9:16 竖版生活美学封面图，桌面摆放拿铁咖啡、翻开的米色笔记本和陶瓷花瓶，清晨窗光柔和洒落，画面上方保留 30% 干净奶油白留白用于后期加标题，自然手机摄影质感，高清晰度，无文字、无水印、无品牌 logo。',
+          en: '9:16 vertical lifestyle cover photo, iced latte, open linen notebook and matte ceramic vase on a sunlit oak desk, soft morning window light, clean cream wall occupying the upper 30% for headline whitespace, crisp editorial photography, natural color grade, no text, no watermark, no logos.'
+        }
+      },
+      {
+        id: 'nb-editorial-portrait',
+        title: {
+          zh: '自然光杂志感人像写真',
+          en: 'Natural-Light Editorial Portrait'
+        },
+        model: 'Nano Banana',
+        prompt: {
+          zh: '3:4 半身人像摄影，一位成年创作者身穿浅米色亚麻西装外套站在落地窗边，侧逆自然光勾勒轮廓，85mm 镜头浅景深，真实皮肤纹理与自然神态，柔和胶片色调，无过度磨皮、无文字、无畸形手指。',
+          en: '3:4 half-body editorial portrait of an adult creative director in a sand-beige linen blazer standing by a sunlit studio window, soft directional daylight, 85mm lens with shallow depth of field, natural skin texture, calm candid expression, subtle film tone, no over-smoothing, no text, no watermark.'
+        }
+      },
+      {
+        id: 'nb-product-flatlay',
+        title: {
+          zh: '电商护肤品极简棚拍主图',
+          en: 'Clean E-Commerce Product Studio Shot'
+        },
+        model: 'Nano Banana / GPT Image 2',
+        prompt: {
+          zh: '1:1 商业商品摄影，无品牌磨砂玻璃精华瓶与乳霜罐置于浅灰微水泥台阶上，旁有细微水珠和柔和植物投影，高质感柔光箱布光，右侧保留卖点排版留白，写实玻璃反射，无文字、无 logo、无杂乱背景。',
+          en: '1:1 commercial studio product photo of an unbranded frosted glass serum bottle and cream jar arranged on light travertine plinths, subtle morning water droplets and soft botanical leaf shadow, clean diffused studio key light, open right-side negative space for ad copy, realistic glass reflections, no readable text, no logos.'
+        }
+      },
+      {
+        id: 'nb-character-sheet',
+        title: {
+          zh: '角色一致性三视图设定',
+          en: 'Consistent Stylized Character Turnaround'
+        },
+        model: 'Nano Banana',
+        prompt: {
+          zh: '16:9 原创动漫风格角色设定图，同一位成年女性机能风探险家正面、侧面、背面全身三视图并排，短款墨绿夹克、卡其工装裤、琥珀色护目镜和白色运动鞋，统一比例与配饰细节，纯浅灰背景，利落线稿与赛璐璐上色，无文字标注。',
+          en: '16:9 original stylized character turnaround sheet showing the same adult female urban explorer in front, side and three-quarter full-body views, cropped olive technical jacket, cargo trousers, amber goggles and clean white sneakers, locked facial features and outfit details, flat studio light gray background, crisp cel-shaded brushwork, no text labels.'
+        }
+      },
+      {
+        id: 'nb-isometric-diorama',
+        title: {
+          zh: '等距微缩 3D 咖啡馆场景',
+          en: 'Isometric 3D Mini Cafe Diorama'
+        },
+        model: 'Nano Banana / Flux',
+        prompt: {
+          zh: '1:1 等距视角 3D 微缩剖面模型，街角阳光烘焙咖啡馆，原木吧台、意式咖啡机、暖黄吊灯与露天小圆桌，哑光黏土与精细木纹混合质感，柔和棚拍柔光，干净暖灰纯色背景，居中留白构图，无文字招牌。',
+          en: '1:1 isometric 3D miniature cutaway diorama of a sunlit corner bakery cafe, warm timber counter, brass espresso machine, glowing pendant lamps and sidewalk bistro chairs, tactile matte clay and fine wood textures, soft studio lighting, clean warm neutral backdrop, centered framing, no readable signage or text.'
+        }
+      }
+    ],
     target: { type: 'model', slug: 'nano-banana' }
   },
   {
@@ -1052,8 +1123,8 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     },
     badge: { zh: 'Nano Banana Gallery', en: 'Nano Banana gallery' },
     intent: {
-      zh: '承接 Nano Banana prompts gallery、Nano Banana prompt examples 和模型案例图库搜索。',
-      en: 'Targets Nano Banana prompts gallery, Nano Banana prompt examples and model-specific gallery searches.'
+      zh: '汇总适合社媒封面、AI 写真、角色图与风格测试的 Nano Banana 可复制案例。',
+      en: 'Browse copy-ready Nano Banana image prompt examples for social covers, AI portraits, characters and style tests.'
     },
     keywords: {
       zh: [
@@ -1077,13 +1148,13 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
       en: 'Nano Banana 2 Prompts'
     },
     description: {
-      zh: '浏览 Nano Banana 2 prompts 搜索意图下的可复用图片提示词案例，并统一进入 WebToMind Nano Banana prompts 专题。',
-      en: 'Browse reusable image prompt examples for Nano Banana 2 search intent, consolidated under the WebToMind Nano Banana prompts page.'
+      zh: '浏览适配 Nano Banana 2 的可复用图片提示词模板，统一汇总在 WebToMind Nano Banana 提示词专题中。',
+      en: 'Browse copy-ready image prompt templates for Nano Banana 2, collected in the WebToMind Nano Banana prompts library.'
     },
     badge: { zh: 'Nano Banana 2', en: 'Nano Banana 2 prompts' },
     intent: {
-      zh: '承接 Nano Banana 2 prompts 和新模型版本提示词搜索。',
-      en: 'Targets Nano Banana 2 prompts and new model-version prompt searches.'
+      zh: '汇总适用于 Nano Banana 2 与新版生图工作流的提示词模板与案例。',
+      en: 'Copy-ready prompt templates and visual structures tuned for Nano Banana 2 workflows.'
     },
     keywords: {
       zh: ['Nano Banana 2 prompts', 'Nano Banana 2 prompt examples'],
@@ -1099,13 +1170,13 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
       en: 'Nano Banana Pro Prompts'
     },
     description: {
-      zh: '浏览 Nano Banana Pro prompts 搜索意图下的图片提示词案例，适合人像、角色、社媒和商业视觉测试。',
-      en: 'Browse image prompt examples for Nano Banana Pro search intent, useful for portraits, characters, social covers and commercial visuals.'
+      zh: '浏览适用于 Nano Banana Pro 的高清图片提示词模板，覆盖人像、角色、社媒封面与商业视觉。',
+      en: 'Browse copy-ready image prompt templates for Nano Banana Pro covering portraits, characters, social covers and commercial visuals.'
     },
     badge: { zh: 'Nano Banana Pro', en: 'Nano Banana Pro prompts' },
     intent: {
-      zh: '承接 Nano Banana Pro prompts 和模型升级提示词搜索。',
-      en: 'Targets Nano Banana Pro prompts and upgraded model prompt searches.'
+      zh: '汇总适用于 Nano Banana Pro 高清人像、角色与商业视觉的提示词结构。',
+      en: 'Copy-ready prompt templates for high-detail Nano Banana Pro portraits, characters and commercial visuals.'
     },
     keywords: {
       zh: ['Nano Banana Pro prompts', 'Nano Banana Pro prompt examples'],
@@ -1355,13 +1426,75 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     path: '/portrait-prompts',
     canonicalPath: '/portrait-prompts',
     title: {
-      zh: 'Portrait Prompts 与 AI 写真案例',
-      en: 'Portrait Prompt Examples for Realistic AI Photos'
+      zh: 'AI 人像写真提示词：5 套真实摄影质感模板',
+      en: 'Portrait Prompts: 5 Realistic AI Photo Templates'
     },
     description: {
-      zh: '精选 portrait prompts，覆盖真人摄影、人像光影、姿态、服装和角色写真。',
-      en: 'Copy portrait prompt examples for realistic AI photos, including camera, lighting, pose, expression and wardrobe details for consistent results.'
+      zh: '整理 5 套可一键复制的 AI 人像写真提示词，覆盖头像、杂志风、街拍与棚拍，适配 GPT Image 2、Flux 与 Nano Banana，免登录即用。',
+      en: 'Copy 5 realistic AI portrait prompt templates for GPT Image 2, Flux and Nano Banana—headshots, editorial and golden-hour portraits. No login needed.'
     },
+    quickCopyPrompts: [
+      {
+        id: 'portrait-window-headshot',
+        title: {
+          zh: '自然窗光职业与创始人头像',
+          en: 'Natural Window-Light Professional Headshot'
+        },
+        model: 'GPT Image 2 / Flux',
+        prompt: {
+          zh: '3:4 真实人像摄影，一位 30 岁左右的成年职场人身穿炭灰色羊绒针织衫，站在简洁浅灰室内窗边，柔和侧向自然窗光，85mm f/2.0 镜头浅景深，清晰眼神光与真实毛孔质感，自然微笑，无过度磨皮、无文字、无水印。',
+          en: '3:4 candid editorial headshot of an adult founder in a charcoal fine-knit sweater near a tall studio window, soft directional daylight, 85mm f/2.0 lens with gentle background bokeh, natural skin texture and catchlights, relaxed confident expression, clean neutral backdrop, no plastic skin, no text, no watermark.'
+        }
+      },
+      {
+        id: 'portrait-golden-hour-street',
+        title: {
+          zh: '9:16 日落黄金时刻街拍人像',
+          en: '9:16 Golden-Hour Street Portrait'
+        },
+        model: 'GPT Image 2 / Nano Banana',
+        prompt: {
+          zh: '9:16 竖版真实街拍写真，一位成年女性身穿米白色风衣站在城市梧桐树街角，日落暖金逆光勾勒发丝边缘光，50mm 镜头自然景深，轻微 35mm 胶片颗粒，真实服装褶皱与自然回头姿态，无品牌 logo、无路人杂乱抢镜。',
+          en: '9:16 vertical street portrait of an adult woman in an ivory trench coat along a tree-lined city avenue at golden hour, warm backlit sun catching hair rim light, 50mm lens shallow depth of field, subtle 35mm film grain, authentic fabric drape and natural over-the-shoulder glance, no brand logos, no text.'
+        }
+      },
+      {
+        id: 'portrait-studio-rimlight',
+        title: {
+          zh: '棚拍轮廓光杂志人像',
+          en: 'Studio Rim-Light Editorial Portrait'
+        },
+        model: 'Flux / GPT Image 2',
+        prompt: {
+          zh: '4:5 时尚杂志棚拍半身人像，一位成年模特身穿剪裁利落的黑色西装外套，深暖灰无缝背景，单侧柔光箱主光配合细腻白色发丝轮廓光，中画幅人像镜头锐利细节，真实肤质与立体光影，无夸张滤镜、无文字排版。',
+          en: '4:5 magazine studio portrait of an adult model wearing a structured black tailored blazer against a deep warm-gray seamless backdrop, feathered softbox key light with crisp hair rim light, medium-format lens clarity, true-to-life skin pores and tonal depth, no harsh smoothing, no embedded text.'
+        }
+      },
+      {
+        id: 'portrait-cafe-film',
+        title: {
+          zh: '胶片感咖啡馆氛围写真',
+          en: 'Cinematic Film-Grain Cafe Portrait'
+        },
+        model: 'Nano Banana / GPT Image 2',
+        prompt: {
+          zh: '3:4 生活感电影人像，一位成年创作者坐在雨后木质窗边咖啡馆，身穿橄榄绿衬衫，窗外虚化的暖色街灯与室内钨丝灯交织，35mm 镜头中近景，自然低头翻阅笔记的松弛状态，柔和胶片色彩与细腻颗粒，无文字、无水印。',
+          en: '3:4 cinematic lifestyle portrait of an adult writer seated by a rain-speckled wooden cafe window wearing an olive cotton shirt, warm tungsten interior light contrasting with cool twilight street bokeh outside, 35mm lens medium close-up, candid relaxed pose, natural color film grain, no text or watermarks.'
+        }
+      },
+      {
+        id: 'portrait-environmental-maker',
+        title: {
+          zh: '工作室环境人像（个人品牌）',
+          en: 'Creative Studio Environmental Portrait'
+        },
+        model: 'GPT Image 2',
+        prompt: {
+          zh: '16:9 横版个人品牌环境人像，一位成年设计师站在明亮极简设计工作室的木质长桌旁，背景有虚化的色卡、草图本与绿植，柔和顶部散射日光，35mm 镜头保留人物与环境呼吸感，画面一侧留白便于做官网头图，无品牌标识、无文字。',
+          en: '16:9 environmental portrait of an adult designer standing beside a timber workbench in a bright minimalist studio, softly blurred color swatches, sketchbooks and indoor greenery behind, diffused daylight, 35mm lens with clean negative space on the right for web hero typography, authentic natural expression, no logos or text.'
+        }
+      }
+    ],
     target: { type: 'category', slug: 'ai-portrait' }
   },
   {
@@ -1751,13 +1884,13 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
       en: 'GTA VI Cover AI Prompt Examples'
     },
     description: {
-      zh: '围绕 GTA VI Cover、GTA 6 cover art 和开放世界游戏封面搜索意图，整理可复用的 GPT Image 2 游戏封面 Prompt 案例。',
-      en: 'Browse GPT Image 2 prompt examples for GTA VI Cover, GTA 6 cover art and open-world game cover search intent.'
+      zh: '精选可一键复制的 GTA VI 开放世界游戏封面提示词，适配 GPT Image 2，涵盖海滨城市、角色组合、跑车前景与霓虹夕阳构图。',
+      en: 'Copy GPT Image 2 prompt templates for GTA VI style open-world game covers—coastal skylines, characters, sports cars and neon sunset key art.'
     },
     badge: { zh: 'GTA VI Cover Prompt', en: 'GTA VI Cover Prompt' },
     intent: {
-      zh: '承接 GTA VI Cover、GTA 6 cover art、game cover art prompt 和 open-world game key art 搜索，帮助用户用 WebToMind 生成同类开放世界游戏封面视觉。',
-      en: 'Targets GTA VI Cover, GTA 6 cover art, game cover art prompt and open-world game key art searches for users who want reusable AI game cover prompts.'
+      zh: '提供可复用的开放世界游戏封面结构，涵盖海滨城市、角色群像、跑车前景与夕阳霓虹氛围。',
+      en: 'Reusable AI prompt structures for open-world game covers featuring coastal skylines, bold characters, vehicles and neon sunset lighting.'
     },
     keywords: {
       zh: [
@@ -1773,10 +1906,34 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
         'open-world game key art'
       ]
     },
+    relatedLinks: [
+      {
+        path: '/gta-6-cover-girls-prompts',
+        title: {
+          zh: 'GTA 6 女主封面提示词模板',
+          en: 'GTA 6 Cover Girls Prompts (4 Templates)'
+        },
+        description: {
+          zh: '查看 4 套可一键复制的夕阳单女主、霓虹双女主与海滨封面提示词。',
+          en: 'Copy 4 female protagonist cover prompts for sunset, neon duo and coastal box art.'
+        }
+      },
+      {
+        path: '/gta-6-art-style-prompts',
+        title: {
+          zh: 'GTA 6 艺术风格与全身角色提示词指南',
+          en: 'GTA 6 Art Style & Full Body Character Prompt Guide'
+        },
+        description: {
+          zh: '拆解 GTA 6 插画笔触与色彩公式，附 5 套全身角色提示词模板。',
+          en: 'Break down the GTA 6 painted illustration style with 5 copy-ready full-body character prompts.'
+        }
+      }
+    ],
     workflow: [
       {
-        zh: '先确定 GTA VI Cover 这类开放世界游戏封面的核心结构：城市、角色、载具、夕阳或霓虹光影。',
-        en: 'Start from the GTA VI Cover style search intent: city backdrop, characters, vehicles, sunset or neon lighting.'
+        zh: '先确定开放世界游戏封面的核心结构：海滨城市、角色层级、载具前景与夕阳或霓虹光影。',
+        en: 'Start from the core open-world game cover elements: coastal city backdrop, character hierarchy, foreground vehicles and sunset or neon lighting.'
       },
       {
         zh: '用 GPT Image 2 Prompt 固定封面比例、标题留白、主体层级和电影感关键视觉。',
@@ -1804,12 +1961,12 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     sections: [
       {
         title: {
-          zh: 'GTA VI Cover 搜索意图怎么承接？',
-          en: 'How this page covers GTA VI Cover search intent'
+          zh: '开放世界游戏封面的核心视觉公式',
+          en: 'Core visual formula for GTA VI style game covers'
         },
         body: {
-          zh: '用户搜索 GTA VI Cover 或 GTA 6 cover art 时，通常想找的是开放世界游戏封面的构图、角色、城市、载具和高饱和电影感视觉。WebToMind 用可复用 Prompt 案例承接这类需求。',
-          en: 'When users search GTA VI Cover or GTA 6 cover art, they usually need composition, character, city, vehicle and cinematic color structures for open-world game cover visuals. WebToMind answers that intent with reusable prompt cases.'
+          zh: '开放世界游戏封面之所以一眼可辨，在于前景人物与载具、中景棕榈海岸与街道、远景高饱和晚霞天际线三层构图，以及顶部预留的标题安全区。',
+          en: 'Open-world game covers stand out through three layered planes—foreground characters and vehicles, midground palm boulevards, and a saturated sunset skyline—plus clean upper title space.'
         },
         items: [
           {
@@ -1836,12 +1993,12 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
       },
       {
         question: {
-          zh: '这些案例适合 GTA 6 cover art 搜索吗？',
-          en: 'Do these examples fit GTA 6 cover art searches?'
+          zh: '这些案例适合做开放世界游戏封面概念吗？',
+          en: 'Do these examples work for GTA 6 style cover art concepts?'
         },
         answer: {
-          zh: '适合。页面提供开放世界城市、角色、载具、霓虹光影和封面留白等结构化 Prompt，可用于同类游戏封面视觉探索。',
-          en: 'Yes. The page provides structured prompts for open-world cities, characters, vehicles, neon lighting and cover-safe space for similar game cover exploration.'
+          zh: '适合。页面提供开放世界城市、角色、载具、霓虹光影和封面留白等结构化 Prompt，可用于原创游戏封面与海报探索。',
+          en: 'Yes. The page provides structured prompts for open-world cities, characters, vehicles, neon lighting and cover-safe space for original game cover exploration.'
         }
       }
     ]
@@ -1851,20 +2008,20 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     canonicalPath: '/gta-6-cover-girls-prompts',
     caseTarget: { type: 'package', slug: 'gta-6-cover-girls-prompts' },
     title: {
-      zh: "GTA 6's Cover Girls AI Prompt 案例",
-      en: "GTA 6's Cover Girls AI Prompt Examples"
+      zh: 'GTA 6 女主封面提示词：4 套可一键复制模板',
+      en: 'GTA 6 Cover Girls Prompts: 4 Copy-Ready Templates'
     },
     description: {
-      zh: "围绕 GTA 6's cover girls、GTA 6 cover girl 和开放世界游戏女主封面搜索意图，整理可复用的 GPT Image 2 女主游戏封面 Prompt 案例。",
-      en: "Browse GPT Image 2 prompt examples for GTA 6's cover girls, GTA 6 cover girl and open-world female protagonist game cover search intent."
+      zh: '收录 4 套可直接复制的 GTA 6 女主游戏封面提示词，适配 GPT Image 2、Flux 与 Nano Banana，涵盖夕阳、霓虹双女主与海滨构图，免登录即用。',
+      en: 'Copy 4 GTA 6 cover girl prompts for GPT Image 2, Flux and Nano Banana—sunset, neon duo and beach box art. No login needed to copy and adapt.'
     },
     badge: {
-      zh: "GTA 6's Cover Girls Prompt",
-      en: "GTA 6's Cover Girls Prompt"
+      zh: 'GTA 6 女主封面模板',
+      en: 'GTA 6 Cover Girls Prompts'
     },
     intent: {
-      zh: "承接 GTA 6's cover girls、GTA 6 cover girl、female protagonist game cover 和 open-world game cover girl 搜索，帮助用户用 WebToMind 生成同类原创女主游戏封面视觉。",
-      en: "Targets GTA 6's cover girls, GTA 6 cover girl, female protagonist game cover and open-world game cover girl searches for users who want reusable AI game cover prompts."
+      zh: '提供 4 套可直接复制改写的开放世界游戏女主封面提示词，覆盖单女主夕阳、霓虹双女主、游艇码头三人组与海滨全身构图。',
+      en: 'Copy 4 original female protagonist game cover prompt templates built for vice-coast sunset, neon nightlife duo, marina ensemble and beach box-art compositions.'
     },
     keywords: {
       zh: [
@@ -1880,18 +2037,92 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
         'open-world game cover girl'
       ]
     },
+    quickCopyPrompts: [
+      {
+        id: 'gta6-cg-sunset-solo',
+        title: {
+          zh: '夕阳海滨单女主封面',
+          en: 'Sunset Vice Coast Solo Cover Girl'
+        },
+        model: 'GPT Image 2 / Flux',
+        prompt: {
+          zh: '2:3 竖版开放世界游戏封面插画，原创成年女性主角倚靠在无品牌复古珊瑚红跑车引擎盖前，身穿街头短夹克与丹宁热裤，背景是棕榈树大道、粉色与金橙色落日云层、海滨高楼天际线与湿地反光，半写实高饱和厚涂手绘质感，粗轮廓光与清晰明暗交界，顶部保留 25% 干净天空标题留白，无文字、无水印、无官方 logo。',
+          en: '2:3 vertical open-world video game cover illustration, original adult female protagonist leaning confidently against the hood of an unbranded coral-red retro sports car, cropped streetwear jacket and sunglasses, palm-lined vice-coast boulevard with pink-and-gold sunset clouds, shimmering bay skyline and wet asphalt reflections, semi-realistic painted key art with bold cel-shaded brushwork and warm rim light, clean upper sky whitespace for cover title, no text, no logos, no recognizable trademarks.'
+        }
+      },
+      {
+        id: 'gta6-cg-neon-duo',
+        title: {
+          zh: '霓虹夜街双女主封面',
+          en: 'Neon Nightlife Duo Cover Girls'
+        },
+        model: 'GPT Image 2 / Nano Banana',
+        prompt: {
+          zh: '2:3 开放世界游戏双女主关键视觉，两位原创成年女性主角站在霓虹海岸夜生活街区前景，一侧为无品牌青色敞篷跑车与街头重机车，青色与洋红霓虹灯牌反射在雨后路面，远处天空有直升机剪影，电影感广角低机位，高饱和数字厚涂游戏盒封面风格，顶部预留标题安全区，无任何可读文字或标志。',
+          en: '2:3 open-world game key art featuring two original adult female protagonists standing in a vibrant neon coastal nightlife district, unbranded teal convertible and street motorcycle flanking the foreground, cyan and magenta neon signs reflecting on rain-slicked pavement, distant helicopter silhouette over palms, dynamic low-angle cinematic framing, saturated digital painted box-art illustration style, clean title-safe sky margin, no readable text, no logos.'
+        }
+      },
+      {
+        id: 'gta6-cg-marina-ensemble',
+        title: {
+          zh: '热带游艇码头三人组封面',
+          en: 'Tropical Marina Ensemble Box Art'
+        },
+        model: 'GPT Image 2',
+        prompt: {
+          zh: '3:4 游戏盒封面群像插画，三位造型鲜明的原创成年女性主角并肩站在热带游艇码头防波堤前，身穿夏日度假与街头潮流穿搭，前景停放无品牌白色敞篷跑车，后景是碧蓝海湾、游艇、棕榈树与紫橙色黄昏天空，经典半写实手绘游戏主视觉，锐利边缘与戏剧化暖光，无文字、无水印、无真实人物肖像。',
+          en: '3:4 video game box-art ensemble illustration of three original adult female protagonists standing together along a tropical marina pier, distinct summer streetwear outfits and aviator sunglasses, unbranded white convertible in the foreground, turquoise harbor, yachts, swaying palms and violet-orange dusk sky behind, crisp semi-realistic painted key art with bold highlights and clean upper cover whitespace, no text, no watermarks, no real celebrity likeness.'
+        }
+      },
+      {
+        id: 'gta6-cg-beach-boardwalk',
+        title: {
+          zh: '海滨栈道全身女主海报',
+          en: 'Coastal Boardwalk Full-Body Cover Girl'
+        },
+        model: 'Flux / GPT Image 2',
+        prompt: {
+          zh: '9:16 竖版全身角色游戏宣传插画，一位原创成年女性主角从头到脚完整入画，自信站立在迈阿密风格海滨木栈道上，身穿荧光粉拼接运动外套、高腰工装短裤与厚底球鞋，身后是粉色霓虹酒店外墙、棕榈树剪影与夕阳海面，鲜明美式开放世界游戏手绘厚涂质感，高对比暖冷光影，无文字、无 logo。',
+          en: '9:16 vertical full-body game promotional illustration of an original adult female protagonist shown head to toe standing on a sun-drenched coastal boardwalk, neon-accented cropped windbreaker, high-waist shorts and chunky sneakers, pastel Art Deco beachfront hotels, palm silhouettes and golden sunset ocean behind, bold semi-realistic GTA-inspired painted brushwork, crisp silhouette and vibrant warm-cool lighting contrast, no text, no logos.'
+        }
+      }
+    ],
+    relatedLinks: [
+      {
+        path: '/gta-6-art-style-prompts',
+        title: {
+          zh: 'GTA 6 艺术风格与全身角色提示词指南',
+          en: 'GTA 6 Art Style & Full Body Character Prompt Guide'
+        },
+        description: {
+          zh: '拆解 GTA 6 插画风格笔触、光影与全身角色构图，附 5 套可复制模板。',
+          en: 'Break down the GTA 6 painted art style with 5 copy-ready full-body character prompts.'
+        }
+      },
+      {
+        path: '/gta-vi-cover-prompts',
+        title: {
+          zh: 'GTA VI Cover 开放世界封面提示词',
+          en: 'GTA VI Cover AI Prompt Examples'
+        },
+        description: {
+          zh: '查看更多开放世界城市、载具与电影感游戏封面底图模板。',
+          en: 'Explore open-world city, vehicle and cinematic game cover art prompt templates.'
+        }
+      }
+    ],
     workflow: [
       {
-        zh: "先拆解 GTA 6's cover girls 这类搜索的核心需求：成人女性主角、海滨城市、载具、霓虹或夕阳色彩和封面留白。",
-        en: "Start from the GTA 6's cover girls search intent: adult female protagonist, coastal city, vehicles, neon or sunset color and cover-safe whitespace."
+        zh: '先定好开放世界女主封面的核心元素：原创成年女性主角、海滨城市、无品牌载具、霓虹或夕阳色彩和顶部标题留白。',
+        en: 'Lock the core female protagonist cover elements first: original adult character, coastal city backdrop, unbranded vehicles, neon or sunset palette and cover-safe sky whitespace.'
       },
       {
-        zh: '用 GPT Image 2 Prompt 固定原创角色身份、封面比例、城市层次、载具前景和无文字输出。',
-        en: 'Use a GPT Image 2 prompt to lock original character identity, cover ratio, city depth, vehicle foreground and no-text output.'
+        zh: '用 GPT Image 2、Flux 或 Nano Banana 固定画幅比例、半写实厚涂笔触和无文字约束，再按需替换穿搭与场景。',
+        en: 'Use GPT Image 2, Flux or Nano Banana to lock aspect ratio, semi-realistic painted key-art brushwork and no-text output before swapping wardrobe or location.'
       },
       {
-        zh: '生成原创女主游戏封面底图后，再在设计工具中补标题、平台规格和活动文案。',
-        en: 'Generate an original female protagonist game cover base first, then add title, platform specs and campaign copy in a design tool.'
+        zh: '生成干净的无文字封面底图后，再在设计工具中补标题、平台规格和活动文案。',
+        en: 'Generate a clean no-text cover base first, then add title typography, platform badges and campaign copy in your design tool.'
       }
     ],
     examples: [
@@ -1906,17 +2137,21 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
       {
         zh: '三人组封面：原创女性主角阵容、码头天际线、敞篷车、晚霞反光和游戏盒封面构图。',
         en: 'Ensemble cover girls: original female cast, marina skyline, convertible, sunset reflections and video game box-art composition.'
+      },
+      {
+        zh: '海滨全身女主海报：完整头脚比例、Art Deco 海滨酒店、棕榈树剪影与高饱和手绘质感。',
+        en: 'Coastal boardwalk full-body cover girl: head-to-toe pose, pastel Art Deco hotels, palm silhouettes and vibrant painted key-art brushwork.'
       }
     ],
     sections: [
       {
         title: {
-          zh: "GTA 6's Cover Girls 搜索意图怎么承接？",
-          en: "How this page covers GTA 6's Cover Girls search intent"
+          zh: 'GTA 6 风格女主封面的构图与风格要点',
+          en: 'How to nail the GTA 6 cover girl look'
         },
         body: {
-          zh: "用户搜索 GTA 6's cover girls 时，通常想找的是开放世界游戏封面里的女性主角构图、城市氛围、载具、海滨霓虹和高饱和宣传视觉。WebToMind 用原创角色 Prompt 案例承接这类需求。",
-          en: "When users search GTA 6's cover girls, they usually need female protagonist composition, city atmosphere, vehicles, coastal neon and saturated campaign visuals for open-world game covers. WebToMind answers that intent with original character prompt cases."
+          zh: '要稳定画出开放世界游戏女主封面，关键不是堆砌游戏名，而是拆解出半写实厚涂插画质感、高饱和夕阳/霓虹撞色、海滨载具前景和干净的顶部标题区。',
+          en: 'Consistent open-world cover girl art comes from specifying the visual recipe—semi-realistic painted key-art brushwork, saturated vice-coast sunset or neon contrast, unbranded foreground vehicles and clean upper title whitespace.'
         },
         items: [
           {
@@ -1924,8 +2159,8 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
             en: 'Useful for original game cover concepts, character posters, social key visuals and video cover bases.'
           },
           {
-            zh: '重点是复用搜索背后的女主封面结构，而不是复制真实游戏角色或官方封面。',
-            en: 'The goal is to reuse the female protagonist cover structure behind the search, not to copy real game characters or official covers.'
+            zh: '使用原创人物与无品牌载具描述，既保留标志性视觉张力，又避免版权与商标风险。',
+            en: 'Describe original adult characters and unbranded vehicles so you keep the signature box-art energy without copying official IP or logos.'
           }
         ]
       }
@@ -1933,22 +2168,267 @@ export const PROMPT_SEO_ALIASES: PromptSeoAlias[] = [
     faq: [
       {
         question: {
-          zh: "GTA 6's Cover Girls Prompt 应该直接写真实游戏名吗？",
-          en: "Should a GTA 6's Cover Girls prompt use the real game name directly?"
+          zh: '生成 GTA 6 风格女主封面时，提示词里要直接写真实游戏名吗？',
+          en: 'Should a GTA 6 cover girl prompt include the official game title or logo?'
         },
         answer: {
-          zh: '做 SEO 承接时页面可以覆盖搜索词；实际生成图片时建议写成原创开放世界女主封面，避免 logo、真实角色和可识别商标。',
-          en: 'The page can cover the search term for SEO. For image generation, write an original open-world female protagonist cover prompt and avoid logos, real characters and recognizable trademarks.'
+          zh: '不建议。直接写“半写实厚涂开放世界游戏封面插画、迈阿密海滨夕阳、原创成年女性主角、无文字无 logo”通常更稳，也避免触发商标限制或生成乱码文字。',
+          en: 'No. Describing semi-realistic painted open-world box art, coastal sunset lighting, original adult protagonists and no text or logos produces cleaner artwork and avoids garbled lettering or trademark issues.'
         }
       },
       {
         question: {
-          zh: '这些案例适合做游戏封面女主图吗？',
-          en: 'Are these examples suitable for female protagonist game cover art?'
+          zh: '这些模板支持哪些 AI 图像模型？',
+          en: 'Which AI image models work best with these 4 templates?'
         },
         answer: {
-          zh: '适合。页面提供单女主、双女主和三人组封面结构，覆盖城市、载具、海滨霓虹、夕阳光影和标题留白。',
-          en: 'Yes. The page provides single-protagonist, duo and ensemble cover structures with city, vehicle, coastal neon, sunset lighting and title-safe whitespace.'
+          zh: '4 套模板都针对 GPT Image 2、Flux 和 Nano Banana 优化过，免登录即可一键复制，再按需要调整穿搭、发型、车型和画幅比例。',
+          en: 'All 4 templates work cleanly in GPT Image 2, Flux and Nano Banana. Copy any prompt without logging in, then swap wardrobe, hairstyle, vehicle or aspect ratio.'
+        }
+      }
+    ]
+  },
+  {
+    path: '/gta-6-art-style-prompts',
+    canonicalPath: '/gta-6-art-style-prompts',
+    caseTarget: { type: 'package', slug: 'gta-6-cover-girls-prompts' },
+    title: {
+      zh: 'GTA 6 艺术风格与全身角色提示词指南（5 套模板）',
+      en: 'GTA 6 Art Style & Full Body Character Prompt Guide'
+    },
+    description: {
+      zh: '拆解 GTA 6 插画艺术风格并提供 5 套全身角色与海滨封面提示词，适配 GPT Image 2、Flux 与 Nano Banana，免登录一键复制。',
+      en: 'Copy 5 GTA 6 art style and full-body cover girl prompt templates for GPT Image 2, Flux and Nano Banana—painted key art, pose and color cues.'
+    },
+    badge: {
+      zh: 'GTA 6 艺术风格指南',
+      en: 'GTA 6 Art Style Guide'
+    },
+    intent: {
+      zh: '系统拆解 GTA 6 半写实手绘插画风格（笔触、赛璐璐明暗、热带霓虹撞色与全身构图），提供 5 套可直接复制的全身角色与封面提示词。',
+      en: 'Master the GTA 6 semi-realistic painted illustration style with clear brushwork, color and pose breakdowns plus 5 copy-ready full-body character and cover prompts.'
+    },
+    keywords: {
+      zh: [
+        'GTA 6 art style prompt',
+        'GTA 6 cover girl full body',
+        'GTA 6 插画风格提示词',
+        'GTA 6 全身角色 prompt',
+        'open-world game key art style'
+      ],
+      en: [
+        'gta 6 art style prompt',
+        'gta 6 cover girl full body',
+        'GTA 6 illustration style prompt',
+        'full body game character prompt',
+        'open-world painted key art prompt'
+      ]
+    },
+    quickCopyPrompts: [
+      {
+        id: 'gta6-style-fullbody-girl',
+        title: {
+          zh: 'GTA 6 风格全身女主（海滨跑车）',
+          en: 'GTA 6 Cover Girl Full Body (Coastal Sports Car)'
+        },
+        model: 'GPT Image 2 / Flux',
+        prompt: {
+          zh: '9:16 竖版全身角色插画，完整展示从头到鞋的站姿比例，原创成年女性主角自信站在阳光明媚的海滨大道上，身穿短款霓虹边丹宁外套、高腰短裤、飞行员墨镜与白色球鞋，身旁停放无品牌薄荷绿复古敞篷跑车，背景为棕榈树、Art Deco 粉彩建筑与橙紫夕阳天空，GTA 6 风格半写实厚涂手绘插画，利落暗部轮廓线、高饱和暖冷撞色、真实比例与清晰手脚细节，无文字、无水印、无 logo。',
+          en: '9:16 vertical full-body character illustration showing head-to-toe proportions, original adult female protagonist standing confidently on a palm-lined coastal avenue, cropped denim jacket with neon trim, high-waist shorts, aviator sunglasses and crisp white sneakers, parked unbranded mint-green retro convertible beside her, pastel Art Deco hotels and fiery orange-violet sunset sky behind, GTA-inspired semi-realistic painted key art style with crisp graphic shadows, bold warm-cool color contrast, clean footwear and hands, no text, no watermark, no logos.'
+        }
+      },
+      {
+        id: 'gta6-style-art-breakdown',
+        title: {
+          zh: 'GTA 6 标志性手绘厚涂街景风格',
+          en: 'GTA 6 Painted Illustration Art Style (Sunset Strip)'
+        },
+        model: 'GPT Image 2',
+        prompt: {
+          zh: '16:9 开放世界游戏概念主视觉，热带海滨城市黄昏主干道，无品牌复古肌肉车驶过湿润柏油路面，洋红与青色霓虹招牌亮起，棕榈树剪影映衬在珊瑚粉与金黄色落日云层前，标志性美式开放世界游戏插画风格：半写实数字厚涂结合干脆矢量明暗块面、轻微胶片纸纹颗粒、极高色彩饱和度与戏剧化轮廓光，无任何可读文字或商标。',
+          en: '16:9 open-world video game key art illustration of a tropical coastal boulevard at dusk, unbranded classic muscle car cruising over rain-glossed asphalt, glowing magenta and turquoise neon signs lining pastel Art Deco storefronts, tall palm silhouettes against coral-pink and gold sunset clouds, signature semi-realistic painted illustration style blending painterly brushwork with crisp graphic shadow shapes, subtle print grain, high-chroma warm-cool lighting, no readable text or trademarks.'
+        }
+      },
+      {
+        id: 'gta6-style-fullbody-beach',
+        title: {
+          zh: '全身海滩墨镜女主（仰拍大长腿构图）',
+          en: 'Full Body Beach Cover Girl (Low-Angle Editorial)'
+        },
+        model: 'Flux / Nano Banana',
+        prompt: {
+          zh: '2:3 竖版低角度全身角色插画，完整头脚入画且地面留有鞋底阴影，原创成年女性主角身穿明黄色泳装外搭半透明白色亚麻罩衫、大框墨镜与绑带凉鞋，手持冷饮站在迈阿密风格海滩木栈道上，远景是蔚蓝海岸、救生塔与绵延高楼天际线，高饱和半写实游戏封面厚涂质感，锐利高光与明快阴影边缘，顶部留白，无文字、无 logo。',
+          en: '2:3 vertical low-angle full-body character illustration with full head-to-shoe framing and ground shadow, original adult female protagonist in vibrant yellow resort swimwear under an open breezy white linen shirt, oversized sunglasses and strappy sandals standing on a sunlit beach boardwalk, turquoise surf, lifeguard tower and distant oceanfront skyline behind, polished semi-realistic painted box-art style with crisp sunlight highlights and graphic shadows, clean upper sky space, no text, no logos.'
+        }
+      },
+      {
+        id: 'gta6-style-fullbody-duo',
+        title: {
+          zh: '霓虹雨夜双人全身角色设定',
+          en: 'Neon Nightlife Full-Body Duo Character Pose'
+        },
+        model: 'GPT Image 2 / Flux',
+        prompt: {
+          zh: '3:4 竖版全身双人游戏角色插画，两位原创成年主角从头到脚并肩站立在霓虹夜街，左侧女性穿酒红皮夹克与靴子，右侧搭档穿印花夏威夷衬衫与工装裤，身后停靠无品牌黑色跑车与重机车，青蓝与洋红霓虹光在人物皮衣和湿地路面形成强反光，清晰人体解剖结构与自然手势，美式开放世界游戏封面厚涂手绘风格，无文字、无水印。',
+          en: '3:4 vertical full-body dual character illustration showing two original adult protagonists head to toe on a neon-lit coastal street at night, left woman in a burgundy cropped leather jacket and combat boots, right partner in a patterned resort shirt and cargo trousers, unbranded matte-black coupe and street bike behind them, cyan and magenta neon reflections across leather and wet pavement, accurate anatomy and confident stances, semi-realistic painted game cover brushwork, no text, no watermark.'
+        }
+      },
+      {
+        id: 'gta6-style-split-panel',
+        title: {
+          zh: '经典多格分屏封面插画（无文字版）',
+          en: 'Classic GTA Split-Panel Key Art Collage (No Text)'
+        },
+        model: 'GPT Image 2',
+        prompt: {
+          zh: '3:4 经典开放世界游戏盒封面多格分屏插画，用利落黑色边框分割出 5 个不规则动感画格：主格为原创成年女性主角半身与全身特写，其余画格分别展示复古跑车漂移、海滨日落棕榈道、空中直升机剪影与霓虹游艇码头，全图统一采用高饱和半写实手绘厚涂与明快赛璐璐阴影，色调统一为日落粉橙与青紫霓虹，预留中央无文字底图区域，无任何文字或标志。',
+          en: '3:4 classic open-world video game box-art collage divided by crisp bold black panel borders into 5 dynamic asymmetric frames: a hero panel of an original adult female protagonist, plus action panels showing a drifting unbranded retro sports car, palm-lined sunset highway, dusk helicopter silhouette and neon marina, unified semi-realistic painted key-art brushwork with cel-shaded shadow accents, cohesive sunset coral and cyan-violet palette, zero text, zero logos.'
+        }
+      }
+    ],
+    relatedLinks: [
+      {
+        path: '/gta-6-cover-girls-prompts',
+        title: {
+          zh: 'GTA 6 女主封面提示词（4 套模板）',
+          en: 'GTA 6 Cover Girls Prompts (4 Templates)'
+        },
+        description: {
+          zh: '查看夕阳单女主、霓虹双女主、游艇码头三人组等可直接复制的女主封面模板。',
+          en: 'Copy 4 female protagonist cover prompts for sunset, neon duo and marina box art.'
+        }
+      },
+      {
+        path: '/gta-vi-cover-prompts',
+        title: {
+          zh: 'GTA VI Cover 游戏封面提示词案例',
+          en: 'GTA VI Cover AI Prompt Examples'
+        },
+        description: {
+          zh: '获取更多开放世界城市、载具前景与标题留白封面结构。',
+          en: 'Browse open-world game cover art prompts for skylines, vehicles and title-safe posters.'
+        }
+      }
+    ],
+    workflow: [
+      {
+        zh: '锁定画风关键词：写明“semi-realistic painted key art”“crisp graphic shadow shapes”“bold rim light”，避免模型退化成普通写实照片或廉价二次元。',
+        en: 'Lock the painted art style first: pair "semi-realistic painted key art" with "crisp graphic shadow shapes" and "bold rim light" so the model avoids generic photography or flat anime.'
+      },
+      {
+        zh: '确保全身完整入画：明确指定 9:16 或 2:3 竖版比例，并写出“head-to-toe full body”“footwear visible with ground shadow”，防止裁切脚部。',
+        en: 'Guarantee true full-body framing: use a 9:16 or 2:3 vertical aspect ratio and explicitly specify "head-to-toe full body", footwear and ground shadow so the model does not crop at the knees.'
+      },
+      {
+        zh: '用三色系统一画面：以日落珊瑚粉/金橙为主调，搭配青色/洋红霓虹反光与棕榈剪影，再明确“no text, no logos”便于后期排版。',
+        en: 'Anchor the Vice Coast palette with sunset coral-orange highlights, cyan-magenta neon reflections and palm silhouettes, then end with "no text, no logos" for clean post-layout.'
+      }
+    ],
+    examples: [
+      {
+        zh: '全身海滨女主：9:16 完整头脚构图、丹宁短外套、无品牌复古敞篷车、Art Deco 酒店与日落晚霞。',
+        en: 'Full-body coastal cover girl: 9:16 head-to-toe framing, cropped denim jacket, unbranded retro convertible, Art Deco hotels and fiery sunset sky.'
+      },
+      {
+        zh: 'GTA 6 艺术风格街景：半写实数字厚涂 + 干脆暗部块面 + 湿润柏油路面霓虹反射。',
+        en: 'GTA 6 art style street scene: semi-realistic digital painting, crisp graphic shadow edges and rain-glossed neon street reflections.'
+      },
+      {
+        zh: '低机位海滩全身插画：泳装与亚麻罩衫、绑带凉鞋、脚底投影与蔚蓝海岸线。',
+        en: 'Low-angle full-body beach character: resort swimwear with open linen shirt, visible sandals, ground shadow and bright coastal horizon.'
+      },
+      {
+        zh: '霓虹雨夜双人全身设定：皮夹克与夏威夷衬衫穿搭对比、跑车重机前景、青紫双色轮廓光。',
+        en: 'Neon nightlife full-body duo: contrasting leather jacket and resort shirt silhouettes, foreground car and motorcycle, dual cyan-magenta rim light.'
+      },
+      {
+        zh: '无文字多格分屏封面：黑色利落分格线、人物与载具分镜组合、统一粉橙青紫配色。',
+        en: 'No-text split-panel collage: bold black panel borders uniting character, sports car, highway and marina frames in one cohesive palette.'
+      }
+    ],
+    sections: [
+      {
+        title: {
+          zh: 'GTA 6 插画艺术风格 4 大核心特征',
+          en: '4 Elements That Define the GTA 6 Art Style'
+        },
+        body: {
+          zh: '想让 AI 图像模型稳定输出接近 GTA 6 官宣主视觉的插画风格，必须把“画风”拆成四个具体视觉信号，而不是只写一句 “GTA style”。',
+          en: 'Writing "GTA style" alone produces inconsistent mixes of 3D renders and cartoons. Break the GTA 6 art style into four concrete visual cues instead.'
+        },
+        items: [
+          {
+            zh: '笔触与阴影（Brushwork）：半写实数字厚涂（semi-realistic painted key art）叠加密实且边界利落的暗部阴影块（crisp graphic shadow shapes），人物面部写实但光影带有手绘张力。',
+            en: 'Brushwork & shadows: semi-realistic digital key-art painting combined with crisp, graphic shadow shapes—realistic proportions with painterly surface energy.'
+          },
+          {
+            zh: '色彩公式（Vice Coast Palette）：高饱和日落珊瑚粉、金橙与热带紫罗兰做天空主调，配合青绿（turquoise）和洋红（magenta）霓虹形成强冷暖对比。',
+            en: 'Vice Coast color palette: saturated coral-pink, golden orange and dusk violet skies balanced against turquoise water and magenta-cyan neon reflections.'
+          },
+          {
+            zh: '镜头与景深（Framing）：偏低机位广角透视（subtle low-angle wide lens），前景放大人物与无品牌跑车，中景排列棕榈树与 Art Deco 建筑，远景拉开天际线层次。',
+            en: 'Low-angle depth: slight low-angle perspective putting the protagonist and unbranded car in the foreground, palms and Art Deco hotels in the midground, and skyline glow behind.'
+          },
+          {
+            zh: '材质与颗粒（Finish）：保留服装褶皱、反光墨镜、车漆高光与轻微印刷纸纹颗粒，避免过度平滑的 3D 塑料感。',
+            en: 'Tactile finish: keep reflective sunglasses, glossy car paint, sunlit skin highlights and subtle print grain to prevent glossy 3D plastic textures.'
+          }
+        ]
+      },
+      {
+        title: {
+          zh: '全身角色提示词防裁切与比例技巧',
+          en: 'How to Prevent Cropped Full-Body Character Shots'
+        },
+        body: {
+          zh: '很多 AI 生图模型默认输出半身或膝上景别。画 GTA 6 风格全身封面角色时，用下面 3 条硬约束可明显提高头脚完整率。',
+          en: 'Image models naturally default to waist-up portraits. Add these three framing cues whenever generating a full-body cover girl or character sheet.'
+        },
+        items: [
+          {
+            zh: '画幅先行：优先选 9:16 或 2:3 竖图比例，并在开头第一句写明 “full-body head-to-toe shot”。',
+            en: 'Lead with vertical framing: pick a 9:16 or 2:3 aspect ratio and place "full-body head-to-toe illustration" in the opening clause.'
+          },
+          {
+            zh: '写具体鞋履与地面接触点：明确描述运动鞋/凉鞋/靴子以及鞋底落在木栈道或柏油路上的投影，强迫模型把构图拉远到地面。',
+            en: 'Anchor the feet: describe exact footwear (chunky sneakers, sandals or boots) plus ground shadow on pavement or boardwalk so the camera pulls back.'
+          },
+          {
+            zh: '留出顶部空间与全身负空间：写明头顶上方留有天空与棕榈树，避免人物紧贴画框边缘。',
+            en: 'Leave headroom: mention open sky and palm crowns above the character so the silhouette breathes cleanly inside the frame.'
+          }
+        ]
+      }
+    ],
+    faq: [
+      {
+        question: {
+          zh: '怎么写出最还原的 GTA 6 art style prompt？',
+          en: 'How do you write an accurate GTA 6 art style prompt?'
+        },
+        answer: {
+          zh: '把画风拆成四个模块：semi-realistic painted key art（半写实厚涂）、crisp graphic shadow shapes（利落暗部块面）、coral sunset + cyan-magenta neon（珊瑚夕阳与青紫霓虹配色）、unbranded coastal vehicles and Art Deco architecture（无品牌海滨载具与建筑）。',
+          en: 'Combine four concrete cues: semi-realistic painted key art, crisp graphic shadow shapes, a coral-sunset plus cyan-magenta neon palette, and coastal Art Deco scenery with unbranded retro cars.'
+        }
+      },
+      {
+        question: {
+          zh: '为什么 AI 生成 GTA 6 cover girl full body 时经常切掉脚？',
+          en: 'Why do AI generators crop feet on full-body cover girl prompts?'
+        },
+        answer: {
+          zh: '模型默认偏向半身人像构图。使用 9:16 或 2:3 竖图，把 “full-body head-to-toe” 放在开头，并写明具体鞋子款式与地面投影，就能显著提高全身完整度。',
+          en: 'Most models bias toward chest-up portraits. Use 9:16 or 2:3 vertical ratios, put "full-body head-to-toe" first, and describe specific footwear plus ground shadows to force full framing.'
+        }
+      },
+      {
+        question: {
+          zh: '这些提示词可以直接在哪些模型上使用？',
+          en: 'Which models work best for these GTA 6 art style prompts?'
+        },
+        answer: {
+          zh: '5 套模板均在 GPT Image 2、Flux 与 Nano Banana 上结构兼容，免登录即可一键复制，也可直接打开 WebToMind 创作台微调角色与配色。',
+          en: 'All 5 templates are structured for GPT Image 2, Flux and Nano Banana. Copy any prompt directly without signing up, or open WebToMind Create to customize poses and lighting.'
         }
       }
     ]
@@ -2546,7 +3026,7 @@ export const PROMPT_SEO_PAGES: PromptSeoPage[] = [
       {
         title: {
           zh: '已验证长尾词的承接方式',
-          en: 'How this page handles validated long-tail searches'
+          en: 'How to browse portrait, product and gallery prompts'
         },
         body: {
           zh: '当 free GPT Image 2 prompts、GPT Image 2 prompt examples、AI portrait prompts 和 portrait prompt examples 都成立时，优先强化同一个 canonical 页面，再用人像、商品图和图库案例做内链分流。',
@@ -2790,8 +3270,8 @@ export const PROMPT_SEO_PAGES: PromptSeoPage[] = [
         en: 'Compare the same prompt across models before choosing the primary model.'
       },
       {
-        zh: '如果目标是 SEO 图库和案例发现，优先保存可被 GPT Image 2 兼容执行的通用 prompt 结构，再用 Nano Banana 标签承接搜索意图。',
-        en: 'For SEO gallery and case discovery, save a general prompt structure that can also run in GPT Image 2, then use Nano Banana tagging to capture the search intent.'
+        zh: '优先保存可兼容 GPT Image 2 与 Nano Banana 的通用槽位结构，方便跨模型对比与复用。',
+        en: 'Save a portable slot structure that runs across both Nano Banana and GPT Image 2 so you can compare outputs and reuse winning templates.'
       }
     ],
     examples: [
@@ -2832,8 +3312,8 @@ export const PROMPT_SEO_PAGES: PromptSeoPage[] = [
             en: 'Each case avoids third-party product names and uses generic subjects, unbranded products and original people.'
           },
           {
-            zh: '同一结构可以进入 GPT Image 2、Nano Banana 或其他模型测试，页面只负责承接搜索意图和案例浏览。',
-            en: 'The same structure can be tested in GPT Image 2, Nano Banana or other models; the page handles search intent and case browsing.'
+            zh: '同一套槽位结构可以在 Nano Banana、GPT Image 2 等模型间直接迁移测试。',
+            en: 'The same prompt structure can be tested across Nano Banana, GPT Image 2 and other image models without rewriting from scratch.'
           }
         ]
       },
@@ -2928,8 +3408,8 @@ export const PROMPT_SEO_PAGES: PromptSeoPage[] = [
     },
     badge: { zh: '模型专题', en: 'Model guide' },
     intent: {
-      zh: '承接 Flux prompt、Flux AI image generator 和风格迁移相关搜索。',
-      en: 'Targets Flux prompt, Flux AI image generator and style-transfer search intent.'
+      zh: '整理适配 Flux 生图、风格迁移与批量出图的提示词结构与案例。',
+      en: 'Copy-ready prompt structures, style-transfer setups and batch-variation examples for Flux AI image generation.'
     },
     keywords: {
       zh: ['Flux prompt', 'Flux AI 图片生成', 'AI 风格迁移'],
@@ -3192,8 +3672,8 @@ export const PROMPT_SEO_PAGES: PromptSeoPage[] = [
           en: 'Can WebToMind generate with Imagine Image 2.0 directly?'
         },
         answer: {
-          zh: '不能。WebToMind 未接入 xAI/Grok 的 Imagine Image 2.0 API，也不与其关联。本页的价值是承接该关键词的搜索意图：提供结构化提示词、参考图反推与可复用案例，并用 WebToMind 支持的模型完成实际生成。',
-          en: 'No. WebToMind is not integrated with xAI/Grok\'s Imagine Image 2.0 API and is not affiliated with them. This page serves the search intent with structured prompts, reference reverse-engineering and reusable cases, and runs actual generation on WebToMind-supported models.'
+          zh: '不能。WebToMind 未接入 xAI/Grok 的 Imagine Image 2.0 API，也不与其关联。本页提供可复用的结构化提示词与参考图反推案例，并在 WebToMind 支持的模型上完成实际生成。',
+          en: 'No. WebToMind is not integrated with xAI/Grok\'s Imagine Image 2.0 API and is not affiliated with them. This page provides portable structured prompts, reference reverse-engineering and reusable cases that run on WebToMind-supported models.'
         }
       },
       {
@@ -4532,8 +5012,8 @@ export const PROMPT_SEO_PAGES: PromptSeoPage[] = [
           en: 'GPT Image 2 portrait prompt slots'
         },
         body: {
-          zh: '人像搜索意图通常需要比“好看照片”更具体的结构，尤其是主体、镜头、光影和安全边界。',
-          en: 'Portrait search intent usually needs a more specific structure than a beautiful photo, especially around subject, lens, lighting and safety boundaries.'
+          zh: '写出自然真实的人像写真，比简单写“好看照片”更需要明确的主体、镜头、光影与安全约束。',
+          en: 'Getting realistic portraits takes more than asking for a beautiful photo—define clear subject, lens, lighting and safety slots.'
         },
         items: [
           {
