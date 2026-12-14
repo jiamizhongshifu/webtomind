@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  formatGoogleReportError,
   googleReportClient,
   reportWindow,
   saveGoogleReport
@@ -39,9 +40,6 @@ async function main() {
   }
 }
 main().catch((error) => {
-  console.error(
-    '[gsc-report]',
-    error.response?.status || error.code || error.message
-  );
+  console.error('[gsc-report]', formatGoogleReportError(error));
   process.exitCode = 1;
 });
