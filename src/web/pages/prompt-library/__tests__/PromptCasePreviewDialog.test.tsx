@@ -137,7 +137,7 @@ describe('PromptCasePreviewDialog', () => {
     expect(screen.queryByText('English prompt')).not.toBeInTheDocument();
     expect(screen.queryByText('Social cover')).not.toBeInTheDocument();
 
-    expect(screen.getByText('免费用户每日 1 张')).toBeInTheDocument();
+    expect(screen.getByText('生图功能仅限付费会员')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: '去创作' }));
     expect(handleUsePreviewPrompt).toHaveBeenCalledWith(previewCase);
 

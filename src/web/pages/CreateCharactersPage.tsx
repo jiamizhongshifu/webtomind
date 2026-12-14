@@ -1,3 +1,4 @@
+import { useImageMembershipPrompt } from '../components/image-create/useImageMembershipPrompt';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -129,6 +130,7 @@ export function CreateCharactersPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { handleMembershipError, membershipPrompt } = useImageMembershipPrompt();
   const localePrefix = getLocalePrefix(location.pathname);
   const characterWorkflow =
     new URLSearchParams(location.search).get('workflow') === 'create'
@@ -454,6 +456,7 @@ export function CreateCharactersPage() {
         `角色预览已加入生成队列（${task.taskId.slice(0, 8)}）。完成后从生成历史选择预览图保存角色。`
       );
     } catch (previewError) {
+      if (handleMembershipError(previewError)) return;
       setError(
         previewError instanceof Error
           ? previewError.message
@@ -1303,6 +1306,7 @@ export function CreateCharactersPage() {
           </section>
         </div>
       )}
+      {membershipPrompt}
     </CreateWorkspaceFrame>
   );
 }

@@ -117,6 +117,20 @@ export default async function handler(request: Request): Promise<Response> {
     const firstPrompt = sanitizeText(body?.firstPrompt, 12000);
     const mediaType = body?.mediaType === 'video' ? 'video' : 'image';
     const legacyTitle = sanitizeText(body?.title, 160);
+
+    if (mediaType === 'image') {
+      const { data: isMember, error: membershipError } = await database.rpc(
+        'has_paid_image_membership',
+        { p_user_id: userId }
+      );
+      if (membershipError) {
+        return moodboardJson(request, { error: 'Failed to verify membership' }, 500);
+      }
+      if (!isMember) {
+        return moodboardJson(request, { error: 'PAID_MEMBERSHIP_REQUIRED', message: '生图功能仅限有效付费会员' }, 403);
+      }
+    }
+
     const { data, error } = await database
       .from('image_creation_sessions')
       .insert({

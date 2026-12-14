@@ -561,7 +561,7 @@ export function PromptCompilerPanel({
 
   const handleImageCountSelect = (count: number) => {
     if (count >= 4 && !membershipLoading && !isMember) {
-      onRequestMembership?.('image_batch_count');
+      onRequestMembership?.('image_generation');
       return;
     }
     onImageCountChange(count);

@@ -8,26 +8,36 @@ import {
 } from '../image-create-route-import';
 
 describe('ImageCreatePage route import and generation gates', () => {
-  it('blocks generation for insufficient credits before calling the generator', () => {
+  it('blocks generation for non-members even with sufficient credits', () => {
     expect(
       getImageGenerateGateDecision({
         hasApiAuth: true,
         imageCount: 1,
         isMember: false,
-        insufficientCredits: true
+        insufficientCredits: false
       })
-    ).toBe('insufficient_credits');
+    ).toBe('membership_required');
   });
 
-  it('keeps membership batch gating ahead of the credit gate', () => {
+  it.each([
+    [false, false, 'login_required'],
+    [true, false, 'membership_required'],
+    [true, true, 'insufficient_credits']
+  ] as const)('checks login and membership before balance (%s, %s)', (hasApiAuth, isMember, decision) => {
+    expect(getImageGenerateGateDecision({
+      hasApiAuth, isMember, insufficientCredits: true, imageCount: 1
+    })).toBe(decision);
+  });
+
+  it('allows generation for members with sufficient credits', () => {
     expect(
       getImageGenerateGateDecision({
         hasApiAuth: true,
         imageCount: 4,
-        isMember: false,
-        insufficientCredits: true
+        isMember: true,
+        insufficientCredits: false
       })
-    ).toBe('membership_required');
+    ).toBe('ready');
   });
 
   it('initializes imageCount once when importing an old prompt case', () => {

@@ -1,3 +1,4 @@
+import { useImageMembershipPrompt } from '../components/image-create/useImageMembershipPrompt';
 import { TextTooltip } from '@/shared/ui/TooltipPrimitives';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -61,8 +62,9 @@ export function ImageEditorPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { handleMembershipError, membershipPrompt } = useImageMembershipPrompt();
   const { models } = useRuntimeImageModels();
-  const editor = useImageEditor(models, isEnglish);
+  const editor = useImageEditor(models, isEnglish, handleMembershipError);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const referenceFileInputRef = useRef<HTMLInputElement | null>(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
@@ -515,6 +517,7 @@ export function ImageEditorPage() {
             .finally(() => setAssetPickerOpen(false));
         }}
       />
+      {membershipPrompt}
     </CreateWorkspaceFrame>
   );
 }

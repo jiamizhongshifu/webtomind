@@ -49,7 +49,7 @@ describe('ImageCreatePage design-system overlay contracts', () => {
       'onRequestMembership={(source) =>'
     );
     expect(imageComposerSource).toContain(
-      "onRequestMembership?.('image_batch_count')"
+      "onRequestMembership?.('image_generation')"
     );
     expect(imageComposerSource).toContain('image-studio-count-member-mark');
     expect(imageCreateStyles).toContain('.image-studio-count-member-mark');

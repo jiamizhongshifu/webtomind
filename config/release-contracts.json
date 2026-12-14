@@ -110,15 +110,31 @@
       ]
     },
     {
-      "id": "pricing.free-daily-image-policy",
-      "description": "The daily free grant can fund at least one base image generation.",
+      "id": "pricing.free-daily-text-policy",
+      "description": "Daily credits cover text chat. Image generation requires a paid membership.",
       "sourceChecks": [
         {
           "path": "src/shared/credit-policy.ts",
           "includes": [
             "FREE_DAILY_CREDITS = 100",
-            "FREE_DAILY_IMAGE_GENERATION_LIMIT = 1"
+            "FREE_DAILY_IMAGE_GENERATION_LIMIT = 0"
           ]
+        },
+        {
+          "path": "api/image-sessions/index.ts",
+          "includes": ["has_paid_image_membership", "PAID_MEMBERSHIP_REQUIRED"]
+        },
+        {
+          "path": "api/image/generate.ts",
+          "includes": ["PAID_MEMBERSHIP_REQUIRED", "status = 403"]
+        },
+        {
+          "path": "src/web/components/image-create/useImageGeneration.ts",
+          "includes": ["isImageMembershipError", "onMembershipRequired"]
+        },
+        {
+          "path": "src/web/components/image-create/imageMembershipError.ts",
+          "includes": ["PAID_MEMBERSHIP_REQUIRED", "error.status === 403"]
         },
         {
           "path": "src/shared/image-generation-pricing.ts",

@@ -134,7 +134,8 @@ function imageSizeFromFile(
 
 export function useImageEditor(
   models: ImageCreatorModelOption[],
-  isEnglish: boolean
+  isEnglish: boolean,
+  handleMembershipError?: (error: unknown) => boolean
 ) {
   const [source, setSource] = useState<EditorSource | null>(null);
   const [versions, setVersions] = useState<EditorVersion[]>([]);
@@ -1005,11 +1006,12 @@ export function useImageEditor(
       pollTask(queued.taskId);
     } catch (submitError) {
       setGeneration({ status: 'failed', progress: 0, label: '' });
+      if (handleMembershipError?.(submitError)) return;
       setError(submitError instanceof Error ? submitError.message : copy.submitFailed);
     } finally {
       submissionRef.current = false;
     }
-  }, [maskEditingUnavailable, expanding, localCrop, activeVersionId, adjustments, autoMask, availableModels, camera, copy.needPrompt, copy.needSource, copy.queued, copy.submitFailed, copy.submitting, cropExpand, currentOriginalBlob, drawPrompt, extraReferences, generation.status, isEnglish, model, needsVisualGuide, pollTask, prompt, regions, source, strokes, versions]);
+  }, [handleMembershipError, maskEditingUnavailable, expanding, localCrop, activeVersionId, adjustments, autoMask, availableModels, camera, copy.needPrompt, copy.needSource, copy.queued, copy.submitFailed, copy.submitting, cropExpand, currentOriginalBlob, drawPrompt, extraReferences, generation.status, isEnglish, model, needsVisualGuide, pollTask, prompt, regions, source, strokes, versions]);
 
   const enhance = useCallback(async (target: ImageUpscaleTarget, useAi = true) => {
     if (submissionRef.current || generationRef.current || isEditorBusy(generation.status) || !source) return;

@@ -160,7 +160,15 @@ export function DeepFeaturePaywallModal({
   const navigate = useNavigate();
   const isEnglish = localePrefix === '/en-US';
   const copy = isEnglish ? COPY.en : COPY.zh;
-  const content = copy.kinds[kind] || copy.kinds.workflow;
+  const content = source === 'image_generation'
+    ? {
+        ...copy.kinds.workflow,
+        title: isEnglish ? 'Image generation requires a paid membership' : '生图功能仅限付费会员',
+        body: isEnglish
+          ? 'Subscribe or renew to generate images. Buying credits alone does not unlock image generation.'
+          : '开通或续费会员后即可生成图片。单独充值积分无法解锁生图。'
+      }
+    : copy.kinds[kind];
   const returnTo = collapsePaywallReturnTo(
     location.pathname,
     location.search,

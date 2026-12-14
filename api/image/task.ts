@@ -6,6 +6,8 @@ import {
 } from '../utils/auth.js';
 import {
   createImageGenerationTask,
+  PaidImageMembershipError,
+  paidMembershipError,
   getImageTaskBillingIdempotencyKey,
   getImageMaskEditFailure,
   getSupabaseAdmin,
@@ -1143,12 +1145,14 @@ export async function handleImageTaskRequest(
       );
     }
     if (body.action === 'retry') {
-      return handleRetryImageTaskRequest({
-        sb,
-        userId,
-        taskId,
-        corsHeaders
-      });
+      try {
+        return await handleRetryImageTaskRequest({ sb, userId, taskId, corsHeaders });
+      } catch (error) {
+        if (error instanceof PaidImageMembershipError) {
+          return jsonResponse(paidMembershipError, corsHeaders, 403);
+        }
+        throw error;
+      }
     }
     if (body.action === 'cancel') {
       return handleCancelImageTaskRequest({

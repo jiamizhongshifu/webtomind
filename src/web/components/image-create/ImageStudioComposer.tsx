@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { RatioOption } from '../create-workspace/RatioOption';
 import { ControlGlass } from '../create-workspace/ControlGlass';
 import { submitPromptOnEnter } from '../create-workspace/promptSubmit';
@@ -77,10 +78,7 @@ import { PromptReferenceThumbnail } from '../create-workspace/PromptReferenceThu
 import { PromptReferenceUploadSkeleton } from '../create-workspace/PromptReferenceUploadSkeleton';
 import { getClipboardImageFiles } from '../create-workspace/clipboardImagePaste';
 import { resizePromptTextarea } from '../create-workspace/resizePromptTextarea';
-import {
-  FREE_DAILY_CREDITS,
-  FREE_DAILY_IMAGE_GENERATION_LIMIT
-} from '@/shared/credit-policy';
+
 
 export type ImageStudioConditioningMode = 'none' | 'moodboard' | 'recipe';
 type StudioTool =
@@ -252,6 +250,7 @@ export function ImageStudioComposer({
   onSkillGenerate,
   skillGenerating = false
 }: ImageStudioComposerProps) {
+  const { t } = useTranslation('imageCreate');
   const prefersReducedMotion = useReducedMotion();
   const [openTool, setOpenTool] = useState<StudioTool | null>(null);
   const [pinnedTool, setPinnedTool] = useState<StudioTool | null>(null);
@@ -967,7 +966,7 @@ export function ImageStudioComposer({
                     }`}
                     onClick={() => {
                       if (memberOnly && !membershipLoading && !isMember) {
-                        onRequestMembership?.('image_batch_count');
+                        onRequestMembership?.('image_generation');
                         return;
                       }
                       onImageCountChange(count);
@@ -1346,12 +1345,13 @@ export function ImageStudioComposer({
       )}
       {!uploading &&
       !skillActive &&
-      firstCreationMode &&
+      (firstCreationMode || (!membershipLoading && !isMember)) &&
       !error &&
       !statusText ? (
         <small className="is-guidance" role="note">
-          免费版每日 {FREE_DAILY_CREDITS} 积分 · 最多生成{' '}
-          {FREE_DAILY_IMAGE_GENERATION_LIMIT} 次
+          {isMember
+            ? '支持中英双语，可按需生成'
+            : t('promptDetail.paidImageHint', { defaultValue: '生图功能仅限付费会员' })}
         </small>
       ) : null}
       {(error || (!uploading && statusText)) && (

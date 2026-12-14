@@ -335,7 +335,7 @@ describe('PromptCompilerPanel', () => {
     fireEvent.click(screen.getByRole('option', { name: /4/ }));
 
     expect(onImageCountChange).not.toHaveBeenCalled();
-    expect(onRequestMembership).toHaveBeenCalledWith('image_batch_count');
+    expect(onRequestMembership).toHaveBeenCalledWith('image_generation');
   });
 
   it('lets members select extended batch image counts', () => {

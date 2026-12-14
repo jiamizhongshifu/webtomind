@@ -1,3 +1,4 @@
+import { useImageMembershipPrompt } from '../components/image-create/useImageMembershipPrompt';
 import { Cloud, ShieldCheck, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -57,6 +58,7 @@ export function GptImage2DenoiserPage() {
   const upload = useImageToolUpload();
   const setUploadError = upload.setError;
   const { isAuthenticated } = useAuth();
+  const { handleMembershipError, membershipPrompt } = useImageMembershipPrompt();
   const navigate = useNavigate();
   const location = useLocation();
   const [mode, setMode] = useState<'local' | 'ai'>('local');
@@ -291,7 +293,7 @@ export function GptImage2DenoiserPage() {
       setProgressMessage('Nano Banana 2 双参考降噪已完成并写入图库');
       setState('success');
     } catch (error) {
-      upload.setError(getCloudDenoiseErrorMessage(error));
+      if (!handleMembershipError(error)) upload.setError(getCloudDenoiseErrorMessage(error));
       setState('error');
     }
   };
@@ -306,6 +308,7 @@ export function GptImage2DenoiserPage() {
       tool={tool}
       controls={
         <>
+          {membershipPrompt}
           <section className="image-tool-control-section">
             <h2>1. 上传 GPT Image 2 图片</h2>
             <ImageUploadField upload={upload} />

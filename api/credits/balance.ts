@@ -272,7 +272,7 @@ export default async function handler(request: Request) {
       quota: {
         dailyImageGen: {
           used: credits.daily_image_gen_used,
-          max: credits.daily_image_gen_max
+          max: isMember ? credits.daily_image_gen_max : FREE_DAILY_IMAGE_GENERATION_LIMIT
         }
       },
       subscription: subscription

@@ -954,9 +954,9 @@ export function PromptDetailPage() {
                   </Button>
                 </div>
                 <p className="prompt-detail-free-hint">
-                  {t('promptDetail.freeFirstImageHint', {
-                  defaultValue: '免费用户每天可免费生成 1 张，无需付费先体验'
-                })}
+                  {t('promptDetail.paidImageHint', {
+                    defaultValue: '生图功能仅限付费会员'
+                  })}
                 </p>
                 {caseItem.authorUrl && (
                   <a
