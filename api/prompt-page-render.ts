@@ -448,7 +448,7 @@ function mapPromptCaseSeoRecord(
     normalizeStringField(item, 'media_type') === 'video' || videoUrls.length > 0
       ? 'video'
       : 'image';
-  const quality = evaluatePromptCaseSeoQuality(item, { allowLegacy: true });
+  const quality = evaluatePromptCaseSeoQuality(item, { allowLegacy: false });
   return {
     id,
     title:
