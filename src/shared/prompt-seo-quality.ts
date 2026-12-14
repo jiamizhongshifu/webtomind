@@ -139,6 +139,41 @@ export function getPromptCaseSeoMedia(
   };
 }
 
+export const PROMPT_CASE_PLACEHOLDER_PATTERN =
+  /待人工(?:整理为可复用 Prompt Case|补全 Prompt 并整理为可复用 Prompt Case)/i;
+
+const PROMPT_CASE_PUBLIC_TEXT_KEYS = [
+  'title_zh',
+  'titleZh',
+  'title',
+  'title_en',
+  'titleEn',
+  'commercial_intent',
+  'commercialIntent',
+  'prompt_preview_zh',
+  'promptPreviewZh',
+  'prompt_preview',
+  'promptPreview',
+  'prompt_preview_en',
+  'promptPreviewEn',
+  'prompt_zh',
+  'promptZh',
+  'prompt',
+  'prompt_en',
+  'promptEn'
+] as const;
+
+export function hasPromptCasePlaceholderText(
+  record: PromptCaseSeoRecord
+): boolean {
+  return PROMPT_CASE_PUBLIC_TEXT_KEYS.some((key) => {
+    const value = record[key];
+    return (
+      typeof value === 'string' && PROMPT_CASE_PLACEHOLDER_PATTERN.test(value)
+    );
+  });
+}
+
 export function evaluatePromptCaseSeoQuality(
   record: PromptCaseSeoRecord,
   options: { allowLegacy?: boolean } = {}
@@ -181,10 +216,7 @@ export function evaluatePromptCaseSeoQuality(
   );
   const model = readString(record, 'model');
   const media = getPromptCaseSeoMedia(record);
-  const hasPlaceholderSummary =
-    /待人工(?:整理为可复用 Prompt Case|补全 Prompt 并整理为可复用 Prompt Case)/i.test(
-      summary
-    );
+  const hasPlaceholderSummary = hasPromptCasePlaceholderText(record);
   const hasUnknownModel = /^(?:unknown|未知|未识别)$/i.test(model);
 
   if (!isPublished) reasons.push('not-published');

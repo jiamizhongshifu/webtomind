@@ -91,6 +91,15 @@ describe('prompt SEO quality gate', () => {
 
     expect(result.indexable).toBe(false);
     expect(result.reasons).toContain('placeholder-summary');
+
+    const nestedPlaceholder = evaluatePromptCaseSeoQuality({
+      ...baseCase,
+      commercial_intent: '高质量电商人像模板',
+      prompt_preview_zh:
+        'X/Twitter 视频案例导入，待人工补全 Prompt 并整理为可复用 Prompt Case。'
+    });
+    expect(nestedPlaceholder.indexable).toBe(false);
+    expect(nestedPlaceholder.reasons).toContain('placeholder-summary');
   });
 
   it('rejects unknown model labels', () => {

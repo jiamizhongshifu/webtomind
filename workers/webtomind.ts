@@ -686,6 +686,9 @@ const WORKER_RUNTIME = 'cloudflare-worker';
 const PUBLIC_CONTENT_CACHE_VERSION = 'v1';
 const PUBLIC_SEO_HTML_CACHE_VERSION = 'v2';
 const PUBLIC_SEO_HTML_CACHE_TTL_SECONDS = 300;
+const SITEMAP_CACHE_VERSION = 'v1';
+const SITEMAP_CACHE_TTL_SECONDS = 300;
+const SITEMAP_CACHE_KEY = `public-sitemap:${SITEMAP_CACHE_VERSION}:sitemap.xml`;
 // Bump both the snapshot namespace and request cache-buster whenever the SEO
 // eligibility rules change, otherwise an old bootstrap can keep thin cases on
 // indexable collection pages after their detail pages leave the sitemap.
@@ -955,6 +958,44 @@ export function shouldNoindexTrackingUrlForTest(path: string): boolean {
   );
 }
 
+type SitemapRenderResult = {
+  status: number;
+  statusText: string;
+  body: string;
+  contentType: string;
+  cacheControl: string;
+  retryAfter: string | null;
+};
+
+const inFlightSitemapRenders = new Map<string, Promise<SitemapRenderResult>>();
+
+function buildSitemapEdgeCacheRequest(): Request {
+  return new Request(
+    `https://webtomind.local/__webtomind-cache/sitemap.xml?v=${SITEMAP_CACHE_VERSION}`,
+    { method: 'GET' }
+  );
+}
+
+function buildSitemapResponseHeaders(options: {
+  contentType: string;
+  cacheControl: string;
+  retryAfter?: string | null;
+  edgeCacheStatus: 'HIT' | 'MISS' | 'BYPASS';
+  kvCacheStatus: 'HIT' | 'MISS' | 'BYPASS';
+}): Headers {
+  const headers = new Headers({
+    'Content-Type': options.contentType,
+    'Cache-Control': options.cacheControl,
+    'x-webtomind-sitemap-runtime': 'cloudflare-worker',
+    'x-webtomind-edge-cache': options.edgeCacheStatus,
+    'x-webtomind-kv-cache': options.kvCacheStatus
+  });
+  if (options.retryAfter) {
+    headers.set('Retry-After', options.retryAfter);
+  }
+  return headers;
+}
+
 async function sitemapHandler(request: Request): Promise<Response> {
   const response = await renderSitemapResponse(request);
   const headers = new Headers(response.headers);
@@ -963,6 +1004,167 @@ async function sitemapHandler(request: Request): Promise<Response> {
     status: response.status,
     statusText: response.statusText,
     headers
+  });
+}
+
+async function handleSitemapRequest(
+  request: Request,
+  env: Env,
+  context?: WorkerExecutionContext
+): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return withRuntimeEnv(env, () => sitemapHandler(request));
+  }
+
+  const isHead = request.method === 'HEAD';
+  const edgeCache = getCloudflareDefaultCache();
+  const edgeCacheRequest = edgeCache ? buildSitemapEdgeCacheRequest() : null;
+
+  if (edgeCache && edgeCacheRequest) {
+    try {
+      const cached = await edgeCache.match(edgeCacheRequest);
+      if (cached) {
+        return new Response(isHead ? null : cached.body, {
+          status: 200,
+          headers: buildSitemapResponseHeaders({
+            contentType:
+              cached.headers.get('content-type') ||
+              'application/xml; charset=utf-8',
+            cacheControl: `public, max-age=${SITEMAP_CACHE_TTL_SECONDS}, s-maxage=${SITEMAP_CACHE_TTL_SECONDS}`,
+            edgeCacheStatus: 'HIT',
+            kvCacheStatus: 'MISS'
+          })
+        });
+      }
+    } catch (error) {
+      console.warn('[Cloudflare Cache] sitemap read failed:', error);
+    }
+  }
+
+  if (env.WEBTOMIND_PUBLIC_CACHE) {
+    try {
+      const cached = await env.WEBTOMIND_PUBLIC_CACHE.get(SITEMAP_CACHE_KEY);
+      if (cached !== null && cached.includes('<urlset')) {
+        if (edgeCache && edgeCacheRequest) {
+          const backfill = edgeCache
+            .put(
+              edgeCacheRequest,
+              new Response(cached, {
+                headers: {
+                  'Content-Type': 'application/xml; charset=utf-8',
+                  'Cache-Control': `public, max-age=${SITEMAP_CACHE_TTL_SECONDS}`
+                }
+              })
+            )
+            .catch((error) => {
+              console.warn('[Cloudflare Cache] sitemap backfill failed:', error);
+            });
+          if (context) {
+            context.waitUntil(backfill);
+          } else {
+            void backfill;
+          }
+        }
+        return new Response(isHead ? null : cached, {
+          status: 200,
+          headers: buildSitemapResponseHeaders({
+            contentType: 'application/xml; charset=utf-8',
+            cacheControl: `public, max-age=${SITEMAP_CACHE_TTL_SECONDS}, s-maxage=${SITEMAP_CACHE_TTL_SECONDS}`,
+            edgeCacheStatus: edgeCache ? 'MISS' : 'BYPASS',
+            kvCacheStatus: 'HIT'
+          })
+        });
+      }
+    } catch (error) {
+      console.warn('[Cloudflare KV] sitemap cache read failed:', error);
+    }
+  }
+
+  const renderScopeKey = `${env.SUPABASE_URL || 'default'}:${SITEMAP_CACHE_KEY}`;
+  let renderPromise = inFlightSitemapRenders.get(renderScopeKey);
+  const isRenderOwner = !renderPromise;
+  if (!renderPromise) {
+    const canonicalGetRequest = new Request(
+      new URL('/sitemap.xml', request.url).toString(),
+      { method: 'GET' }
+    );
+    renderPromise = withRuntimeEnv(env, async () => {
+      const response = await renderSitemapResponse(canonicalGetRequest);
+      return {
+        status: response.status,
+        statusText: response.statusText,
+        body: await response.text(),
+        contentType:
+          response.headers.get('content-type') ||
+          'application/xml; charset=utf-8',
+        cacheControl:
+          response.headers.get('cache-control') ||
+          `public, max-age=${SITEMAP_CACHE_TTL_SECONDS}, s-maxage=${SITEMAP_CACHE_TTL_SECONDS}`,
+        retryAfter: response.headers.get('retry-after')
+      };
+    }).finally(() => {
+      inFlightSitemapRenders.delete(renderScopeKey);
+    });
+    inFlightSitemapRenders.set(renderScopeKey, renderPromise);
+  }
+
+  const rendered = await renderPromise;
+  const shouldCache =
+    isRenderOwner &&
+    rendered.status === 200 &&
+    rendered.body.includes('<urlset') &&
+    !/\b(?:no-store|private)\b/i.test(rendered.cacheControl) &&
+    new TextEncoder().encode(rendered.body).byteLength <=
+      PUBLIC_CONTENT_CACHE_MAX_BODY_BYTES;
+
+  if (shouldCache) {
+    const writes: Array<Promise<unknown>> = [];
+    if (edgeCache && edgeCacheRequest) {
+      writes.push(
+        edgeCache
+          .put(
+            edgeCacheRequest,
+            new Response(rendered.body, {
+              headers: {
+                'Content-Type': rendered.contentType,
+                'Cache-Control': `public, max-age=${SITEMAP_CACHE_TTL_SECONDS}`
+              }
+            })
+          )
+          .catch((error) => {
+            console.warn('[Cloudflare Cache] sitemap write failed:', error);
+          })
+      );
+    }
+    if (env.WEBTOMIND_PUBLIC_CACHE) {
+      writes.push(
+        env.WEBTOMIND_PUBLIC_CACHE.put(SITEMAP_CACHE_KEY, rendered.body, {
+          expirationTtl: SITEMAP_CACHE_TTL_SECONDS
+        }).catch((error) => {
+          console.warn('[Cloudflare KV] sitemap cache write failed:', error);
+        })
+      );
+    }
+    if (writes.length > 0) {
+      const cacheWrite = Promise.all(writes);
+      if (context) {
+        context.waitUntil(cacheWrite);
+      } else {
+        void cacheWrite;
+      }
+    }
+  }
+
+  return new Response(isHead ? null : rendered.body, {
+    status: rendered.status,
+    statusText: rendered.statusText,
+    headers: buildSitemapResponseHeaders({
+      contentType: rendered.contentType,
+      cacheControl: rendered.cacheControl,
+      retryAfter: rendered.retryAfter,
+      edgeCacheStatus: edgeCache ? 'MISS' : 'BYPASS',
+      kvCacheStatus: env.WEBTOMIND_PUBLIC_CACHE ? 'MISS' : 'BYPASS'
+    })
   });
 }
 
@@ -4569,8 +4771,8 @@ async function handleRequest(
     return fetchStaticAsset(request, env);
   }
 
-  if (pathname === '/sitemap.xml') {
-    return withRuntimeEnv(env, () => sitemapHandler(request));
+  if (pathname === '/sitemap.xml' || pathname === '/api/sitemap') {
+    return handleSitemapRequest(request, env, context);
   }
 
   if (isRetiredApiMarketplacePath(pathname)) {

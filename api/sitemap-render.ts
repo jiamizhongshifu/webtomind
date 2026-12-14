@@ -30,7 +30,6 @@ const PROMPT_CASE_SITEMAP_COLUMNS = [
   'source_case_id',
   'updated_at',
   'created_at',
-  'featured',
   'image_url',
   'image_urls',
   'package_slug',
@@ -55,31 +54,6 @@ const PROMPT_CASE_SITEMAP_COLUMNS = [
   'seo_status',
   'seo_reviewed_at',
   'seo_evidence',
-  'deleted_at',
-  'is_published'
-].join(',');
-// Older deployments may lack the newer SEO columns; the fallback list keeps
-// the sitemap alive without them.
-const PROMPT_CASE_SITEMAP_FALLBACK_COLUMNS = [
-  'id',
-  'slug',
-  'locale',
-  'updated_at',
-  'created_at',
-  'featured',
-  'image_url',
-  'image_urls',
-  'package_slug',
-  'commercial_intent',
-  'category',
-  'prompt',
-  'prompt_preview',
-  'title',
-  'model',
-  'media_type',
-  'video_url',
-  'video_urls',
-  'members_only',
   'deleted_at',
   'is_published'
 ].join(',');
@@ -335,11 +309,8 @@ function getPromptCaseUrl(item: {
 }): string {
   const locale = item.locale === 'en-US' ? 'en-US' : 'zh-CN';
   const slug = typeof item.slug === 'string' ? item.slug.trim() : '';
-  if (slug) {
-    return `${SITE_URL}/${locale}/prompts/${encodeURIComponent(slug)}`;
-  }
-  const id = typeof item.id === 'string' ? item.id.trim() : '';
-  return `${SITE_URL}/${locale}/create/prompts/share/${encodeURIComponent(id)}`;
+  if (!slug) return '';
+  return `${SITE_URL}/${locale}/prompts/${encodeURIComponent(slug)}`;
 }
 
 export function getPromptCaseSitemapUrlForTest(item: {
@@ -354,46 +325,17 @@ function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function hasPromptCaseDisplayImage(item: PromptSitemapRow): boolean {
-  return (
-    hasText(item.image_url) ||
-    (Array.isArray(item.image_urls) && item.image_urls.some(hasText))
-  );
-}
-
-function hasPromptCaseUrlTarget(item: {
-  id?: unknown;
-  slug?: unknown;
-}): boolean {
-  return hasText(item.slug) || hasText(item.id);
+function hasPromptCaseUrlTarget(item: { slug?: unknown }): boolean {
+  return hasText(item.slug);
 }
 
 export function isPromptCaseEligibleForSitemap(
   item: PromptSitemapRow
 ): boolean {
-  if (typeof item.seo_status === 'string') {
-    return evaluatePromptCaseSeoQuality(
-      item as unknown as Record<string, unknown>,
-      { allowLegacy: false }
-    ).indexable;
-  }
-  return (
-    hasPromptCaseUrlTarget(item) &&
-    hasPromptCaseDisplayImage(item) &&
-    (item.featured === true ||
-      hasText(item.package_slug) ||
-      hasText(item.commercial_intent))
-  );
-}
-
-function hasPromptCaseVideoMedia(item: PromptSitemapRow): boolean {
-  return (
-    item.media_type === 'video' &&
-    (hasText(item.video_url) ||
-      (Array.isArray(item.video_urls) && item.video_urls.some(hasText))) &&
-    Number(item.video_duration_seconds) > 0 &&
-    hasText(item.video_upload_date)
-  );
+  return evaluatePromptCaseSeoQuality(
+    item as unknown as Record<string, unknown>,
+    { allowLegacy: false }
+  ).indexable;
 }
 
 function getPromptCaseVideoSitemap(
@@ -401,7 +343,7 @@ function getPromptCaseVideoSitemap(
 ): SitemapUrl['video'] {
   const quality = evaluatePromptCaseSeoQuality(
     item as unknown as Record<string, unknown>,
-    { allowLegacy: typeof item.seo_status !== 'string' }
+    { allowLegacy: false }
   );
   const media = quality.media as PromptCaseSeoMedia | undefined;
   if (!quality.indexable || media?.mediaType !== 'video') return undefined;
@@ -433,9 +375,13 @@ export function selectPromptCaseRowsForSitemap(
   const perLocaleVideoCount = new Map<'zh-CN' | 'en-US', number>();
   const selected: PromptSitemapRow[] = [];
   for (const item of rows) {
-    if (!isPromptCaseEligibleForSitemap(item)) continue;
+    const quality = evaluatePromptCaseSeoQuality(
+      item as unknown as Record<string, unknown>,
+      { allowLegacy: false }
+    );
+    if (!quality.indexable) continue;
     const locale = item.locale === 'en-US' ? 'en-US' : 'zh-CN';
-    if (hasPromptCaseVideoMedia(item)) {
+    if (quality.media?.mediaType === 'video') {
       const videoCount = perLocaleVideoCount.get(locale) || 0;
       if (videoCount >= PROMPT_CASE_VIDEO_SITEMAP_LIMIT_PER_LOCALE) continue;
       perLocaleVideoCount.set(locale, videoCount + 1);
@@ -456,29 +402,32 @@ async function loadPromptUrls(): Promise<SitemapUrl[]> {
   if (!supabaseUrl || !supabaseKey) return [];
 
   const supabase = createClient(supabaseUrl, supabaseKey);
-  const [primaryResult, videoResult] = await Promise.all([
-    loadPromptCaseSitemapRows(supabase, PROMPT_CASE_SITEMAP_COLUMNS),
-    loadPromptCaseSitemapRows(supabase, PROMPT_CASE_SITEMAP_COLUMNS, 'video')
-  ]);
-  let rows = mergePromptCaseRows(primaryResult.rows, videoResult.rows);
-  let error = primaryResult.error || videoResult.error;
-
-  if (error) {
-    const [primaryFallback, videoFallback] = await Promise.all([
-      loadPromptCaseSitemapRows(supabase, PROMPT_CASE_SITEMAP_FALLBACK_COLUMNS),
-      loadPromptCaseSitemapRows(
-        supabase,
-        PROMPT_CASE_SITEMAP_FALLBACK_COLUMNS,
-        'video'
-      )
-    ]);
-    rows = mergePromptCaseRows(primaryFallback.rows, videoFallback.rows);
-    error = primaryFallback.error || videoFallback.error;
+  const primaryResult = await loadPromptCaseSitemapRows(
+    supabase,
+    PROMPT_CASE_SITEMAP_COLUMNS
+  );
+  if (primaryResult.error) {
+    console.warn('[Sitemap] prompt case sitemap load failed:', primaryResult.error);
+    throw new Error('Prompt sitemap data unavailable');
   }
 
-  if (error) {
-    console.warn('[Sitemap] prompt case sitemap load failed:', error);
-    throw new Error('Prompt sitemap data unavailable');
+  let rows = primaryResult.rows;
+  // Only run a dedicated video top-up query when the primary indexable scan
+  // hits its row cap; otherwise all indexable video cases are already present.
+  if (primaryResult.rows.length >= PROMPT_CASE_SITEMAP_LIMIT_PER_LOCALE) {
+    const videoResult = await loadPromptCaseSitemapRows(
+      supabase,
+      PROMPT_CASE_SITEMAP_COLUMNS,
+      'video'
+    );
+    if (videoResult.error) {
+      console.warn(
+        '[Sitemap] prompt case video sitemap load failed:',
+        videoResult.error
+      );
+      throw new Error('Prompt sitemap data unavailable');
+    }
+    rows = mergePromptCaseRows(primaryResult.rows, videoResult.rows);
   }
 
   const translationGroups = new Map<string, Array<Record<string, unknown>>>();
@@ -547,8 +496,10 @@ async function loadPromptUrls(): Promise<SitemapUrl[]> {
           ? item.created_at
           : undefined;
 
+    const loc = getPromptCaseUrl({ id: item.id, slug: item.slug, locale });
+    if (!loc) return urls;
     urls.push({
-      loc: getPromptCaseUrl({ id: item.id, slug: item.slug, locale }),
+      loc,
       lastmod: updatedAt ? new Date(updatedAt).toISOString() : undefined,
       changefreq: 'weekly',
       priority: '0.72',
@@ -571,47 +522,38 @@ export async function loadPromptCaseSitemapRows(
   rows: PromptSitemapRow[];
   error: { message: string } | null;
 }> {
-  const limit = mediaType ? 500 : 5000;
+  const limit = mediaType ? 500 : PROMPT_CASE_SITEMAP_LIMIT_PER_LOCALE;
   const pageSize = 500;
-  // PostgREST caps each response independently of .limit(5000). Page below
-  // that cap, with a unique tie-breaker so adjacent pages cannot drift on ties.
-  const fetchPage = async (from: number, to: number, first = false) => {
+  // Push indexability filters down to PostgreSQL so PostgREST uses
+  // idx_prompt_cases_public_seo_status and avoids scanning draft/review/
+  // member-only rows or running an extra exact count query.
+  const fetchPage = async (from: number, to: number) => {
     let query = supabase
       .from('prompt_cases')
-      .select(columns, first ? { count: 'exact' } : undefined)
+      .select(columns)
       .eq('is_published', true)
-      .is('deleted_at', null);
+      .is('deleted_at', null)
+      .eq('seo_status', 'indexable')
+      .eq('members_only', false)
+      .not('slug', 'is', null)
+      .neq('slug', '');
     if (mediaType) query = query.eq('media_type', mediaType);
     return query
-      .order('featured', { ascending: false })
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(from, to);
   };
-  const first = await fetchPage(0, pageSize - 1, true);
-  if (first.error) return { rows: [], error: first.error };
-  if (first.count === null || first.count === undefined) {
-    return { rows: [], error: { message: 'Prompt sitemap count unavailable' } };
+
+  const rows: PromptSitemapRow[] = [];
+  for (let from = 0; from < limit; from += pageSize) {
+    const to = Math.min(from + pageSize, limit) - 1;
+    const page = await fetchPage(from, to);
+    if (page.error) return { rows: [], error: page.error };
+    const batch = (page.data || []) as PromptSitemapRow[];
+    rows.push(...batch);
+    if (batch.length < to - from + 1) break;
   }
-  const total = Math.min(first.count, limit);
-  const ranges = [];
-  for (let from = pageSize; from < total; from += pageSize) {
-    ranges.push([from, Math.min(from + pageSize, total) - 1]);
-  }
-  const pages = await Promise.all(
-    ranges.map(([from, to]) => fetchPage(from, to))
-  );
-  const failed = pages.find((page) => page.error);
-  if (failed?.error) return { rows: [], error: failed.error };
-  const rows = [first, ...pages].flatMap(
-    (page) => page.data || []
-  ) as PromptSitemapRow[];
-  if (rows.length !== total) {
-    return {
-      rows: [],
-      error: { message: 'Prompt sitemap pagination incomplete' }
-    };
-  }
+
   if (rows.length >= limit) {
     console.warn(
       `[Sitemap] prompt case row query hit its ${limit} row cap${
