@@ -17,6 +17,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -34,8 +35,8 @@ function parseArgs(argv) {
   return args;
 }
 
-async function latestOutputFile(reportName, filename) {
-  const dir = path.join(ROOT, 'outputs', reportName);
+async function latestOutputFile(reportName, filename, rootDir = ROOT) {
+  const dir = path.join(rootDir, 'outputs', reportName);
   let entries = [];
   try {
     entries = await fs.readdir(dir);
@@ -77,23 +78,101 @@ function pct(value) {
   return `${(Number(value) * 100).toFixed(1)}%`;
 }
 
-function freshWithinDays(generatedAt, days) {
+function parseOptionalNumber(value) {
+  if (value === null || value === undefined || value === '') {
+    return Number.NaN;
+  }
+  return Number(value);
+}
+
+function freshWithinDays(generatedAt, days, now = Date.now()) {
   if (!generatedAt) return false;
-  const ageMs = Date.now() - new Date(generatedAt).getTime();
+  const ageMs = now - new Date(generatedAt).getTime();
   return ageMs >= 0 && ageMs <= days * 24 * 60 * 60 * 1000;
 }
 
-async function main() {
-  const { days, strictGa4 } = parseArgs(process.argv.slice(2));
+export function evaluateConversionReport(
+  conversionReport,
+  { date = 'unknown', days = 2, now = Date.now() } = {}
+) {
   const failures = [];
   const warnings = [];
   const lines = [];
 
-  const ga4 = await latestOutputFile('ga4', 'ga4-report.json');
+  if (!conversionReport) {
+    failures.push('Supabase 转化报告缺失（outputs/conversion/<date>/...json）');
+    return { failures, warnings, lines };
+  }
+
+  if (!freshWithinDays(conversionReport.generatedAt, days, now)) {
+    failures.push(
+      `Supabase 转化报告过期（${date}，生成于 ${conversionReport.generatedAt}）`
+    );
+    return { failures, warnings, lines };
+  }
+
+  const health = conversionReport.conversionHealth || {};
+  const imageOutcomes = conversionReport.taskOutcomes?.image;
+  const generation = imageOutcomes || {};
+  const succeeded = Number(generation.succeeded ?? 0);
+  const failed = Number(generation.failed ?? 0);
+  const cancelled = Number(generation.cancelled ?? 0);
+  const safeSucceeded = Number.isFinite(succeeded) ? succeeded : 0;
+  const safeFailed = Number.isFinite(failed) ? failed : 0;
+  const safeCancelled = Number.isFinite(cancelled) ? cancelled : 0;
+  const completedTasks = safeSucceeded + safeFailed;
+  const totalTasks = completedTasks + safeCancelled;
+  const successRate = parseOptionalNumber(generation.successRate);
+  const categoryText = Object.entries(
+    health.generation?.failureCategories || {}
+  )
+    .map(([key, value]) => `${key}:${value}`)
+    .join('，');
+
+  if (!imageOutcomes) {
+    failures.push('任务表成功率不可用；不以事件漏斗代替任务结果');
+  } else if (totalTasks <= 0 && !Number.isFinite(successRate)) {
+    warnings.push(
+      '近窗口图片生成任务为 0（0 成功 / 0 失败 / 0 取消），请核实生图入口或上游链路'
+    );
+  } else if (completedTasks <= 0 && !Number.isFinite(successRate)) {
+    warnings.push(
+      `近窗口图片生成已完成任务为 0（0 成功 / 0 失败 / ${safeCancelled} 取消），请核实生图入口或上游链路`
+    );
+  } else if (Number.isFinite(successRate) && successRate < 0.4) {
+    failures.push(`生成成功率 ${pct(successRate)} 低于 40% 应急门槛`);
+  } else if (Number.isFinite(successRate) && successRate < 0.9) {
+    warnings.push(
+      `生成成功率 ${pct(successRate)} 未达 90% 目标（${safeSucceeded} 成功 / ${safeFailed} 失败）`
+    );
+  }
+
+  lines.push(
+    `Supabase: 生成成功率 ${pct(successRate)} | 任务 ${safeSucceeded} 成功 / ${safeFailed} 失败 / ${safeCancelled} 取消 | 事件失败分类（采样）: ${
+      categoryText || '无'
+    } | 订单 ${health.checkout?.succeededOrders ?? 0} 成功 / ${
+      health.checkout?.expiredOrders ?? 0
+    } 过期`
+  );
+
+  return { failures, warnings, lines };
+}
+
+export async function runDataHealthCheck({
+  rootDir = ROOT,
+  days = 2,
+  strictGa4 = false,
+  now = Date.now()
+} = {}) {
+  const failures = [];
+  const warnings = [];
+  const lines = [];
+
+  const ga4 = await latestOutputFile('ga4', 'ga4-report.json', rootDir);
   const ga4Report = ga4 ? await readJson(ga4.path) : null;
   if (!ga4Report) {
     failures.push(`GA4 报告缺失（outputs/ga4/<date>/ga4-report.json）`);
-  } else if (!freshWithinDays(ga4Report.generatedAt, days)) {
+  } else if (!freshWithinDays(ga4Report.generatedAt, days, now)) {
     failures.push(
       `GA4 报告过期（${ga4.date}，生成于 ${ga4Report.generatedAt}）`
     );
@@ -127,11 +206,11 @@ async function main() {
     if (notSetRows) lines.push(`GA4 (not set) 来源: ${notSetRows}`);
   }
 
-  const gsc = await latestOutputFile('gsc', 'gsc-report.json');
+  const gsc = await latestOutputFile('gsc', 'gsc-report.json', rootDir);
   const gscReport = gsc ? await readJson(gsc.path) : null;
   if (!gscReport) {
     warnings.push('GSC 报告缺失，等待下次同步');
-  } else if (!freshWithinDays(gscReport.generatedAt, days)) {
+  } else if (!freshWithinDays(gscReport.generatedAt, days, now)) {
     warnings.push(
       `GSC 报告过期（${gsc.date}，生成于 ${gscReport.generatedAt}）`
     );
@@ -147,61 +226,53 @@ async function main() {
 
   const conversion = await latestOutputFile(
     'conversion',
-    'supabase-conversion-report.json'
+    'supabase-conversion-report.json',
+    rootDir
   );
   const conversionReport = conversion ? await readJson(conversion.path) : null;
-  if (!conversionReport) {
-    failures.push('Supabase 转化报告缺失（outputs/conversion/<date>/...json）');
-  } else if (!freshWithinDays(conversionReport.generatedAt, days)) {
-    failures.push(
-      `Supabase 转化报告过期（${conversion.date}，生成于 ${conversionReport.generatedAt}）`
-    );
-  } else {
-    const health = conversionReport.conversionHealth || {};
-    const generation = conversionReport.taskOutcomes?.image || {};
-    if (!conversionReport.taskOutcomes)
-      failures.push('任务表成功率不可用；不以事件漏斗代替任务结果');
-    const successRate = Number(generation.successRate ?? Number.NaN);
-    const categoryText = Object.entries(
-      health.generation?.failureCategories || {}
-    )
-      .map(([key, value]) => `${key}:${value}`)
-      .join('，');
-    if (Number.isFinite(successRate) && successRate < 0.4) {
-      failures.push(`生成成功率 ${pct(successRate)} 低于 40% 应急门槛`);
-    } else if (Number.isFinite(successRate) && successRate < 0.9) {
-      warnings.push(
-        `生成成功率 ${pct(successRate)} 未达 90% 目标（${
-          generation.succeeded ?? 0
-        } 成功 / ${generation.failed ?? 0} 失败）`
-      );
-    }
-    lines.push(
-      `Supabase: 生成成功率 ${pct(successRate)} | 事件失败分类（采样）: ${
-        categoryText || '无'
-      } | 订单 ${health.checkout?.succeededOrders ?? 0} 成功 / ${
-        health.checkout?.expiredOrders ?? 0
-      } 过期`
-    );
-  }
+  const conversionResult = evaluateConversionReport(conversionReport, {
+    date: conversion?.date,
+    days,
+    now
+  });
+  failures.push(...conversionResult.failures);
+  warnings.push(...conversionResult.warnings);
+  lines.push(...conversionResult.lines);
 
-  console.log(
-    [
-      `# WebToMind 数据面健康检查 ${new Date().toISOString()}`,
-      ...lines,
-      ...(warnings.length
-        ? ['', '## 警告', ...warnings.map((item) => `- ${item}`)]
-        : []),
-      ...(failures.length
-        ? ['', '## 门禁失败', ...failures.map((item) => `- ${item}`)]
-        : ['', '## 结论', '通过（可能带警告）'])
-    ].join('\n')
-  );
+  const output = [
+    `# WebToMind 数据面健康检查 ${new Date(now).toISOString()}`,
+    ...lines,
+    ...(warnings.length
+      ? ['', '## 警告', ...warnings.map((item) => `- ${item}`)]
+      : []),
+    ...(failures.length
+      ? ['', '## 门禁失败', ...failures.map((item) => `- ${item}`)]
+      : ['', '## 结论', '通过（可能带警告）'])
+  ].join('\n');
 
-  process.exitCode = failures.length ? 1 : 0;
+  return {
+    ok: failures.length === 0,
+    exitCode: failures.length ? 1 : 0,
+    failures,
+    warnings,
+    lines,
+    output
+  };
 }
 
-main().catch((error) => {
-  console.error('[data-health-check] failed:', error);
-  process.exitCode = 1;
-});
+async function main() {
+  const { days, strictGa4 } = parseArgs(process.argv.slice(2));
+  const result = await runDataHealthCheck({ days, strictGa4 });
+  console.log(result.output);
+  process.exitCode = result.exitCode;
+}
+
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main().catch((error) => {
+    console.error('[data-health-check] failed:', error);
+    process.exitCode = 1;
+  });
+}
