@@ -255,4 +255,58 @@ describe('AnalyticsConsentGate', () => {
       ).toHaveLength(1);
     });
   });
+
+  it('suppresses analytics page views when OAuth error query params are present', async () => {
+    const { pushed } = mockGtmDataLayer();
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/zh-CN/prompts?error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired'
+        ]}
+      >
+        <AnalyticsConsentGate />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(
+        pushed.filter(
+          (entry) => (entry as { event?: string }).event === 'page_view'
+        )
+      ).toHaveLength(0);
+    });
+  });
+
+  it('strips _wtm_recovery from reported page_location and page_path', async () => {
+    const { pushed } = mockGtmDataLayer();
+    window.history.replaceState(
+      null,
+      '',
+      '/en-US/prompts?_wtm_recovery=1770000000000&utm_source=google'
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/en-US/prompts?_wtm_recovery=1770000000000&utm_source=google'
+        ]}
+      >
+        <AnalyticsConsentGate />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(pushed).toContainEqual(
+        expect.objectContaining({
+          event: 'page_view',
+          page_path: '/en-US/prompts',
+          page_location: expect.stringMatching(
+            /\/en-US\/prompts\?utm_source=google$/
+          )
+        })
+      );
+    });
+    window.history.replaceState(null, '', '/');
+  });
 });

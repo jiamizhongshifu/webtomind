@@ -1353,6 +1353,18 @@ export function HomePage() {
               locale={localeFromPath}
               className="footer-link"
             />
+            <AiRechargeLink
+              placement="footer"
+              targetPath="/claude"
+              locale={localeFromPath}
+              className="footer-link"
+            />
+            <AiRechargeLink
+              placement="footer"
+              targetPath="/guides"
+              locale={localeFromPath}
+              className="footer-link"
+            />
             <SiSkillLink
               placement="footer"
               locale={localeFromPath}

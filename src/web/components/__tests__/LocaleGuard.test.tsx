@@ -1,7 +1,17 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleGuard } from '../LocaleGuard';
+
+function LocationEcho({ label }: { label: string }) {
+  const location = useLocation();
+  return (
+    <div>
+      {label}:{location.pathname}
+      {location.search}
+    </div>
+  );
+}
 
 const localeState = vi.hoisted(() => ({ locale: 'en-US' }));
 
@@ -38,6 +48,18 @@ function Harness({ initialPath }: { initialPath: string }) {
         <Route path="/en-US/prompts" element={<div>en-prompts</div>} />
         <Route path="/en-US/pricing" element={<div>en-pricing</div>} />
         <Route path="/zh-CN/pricing" element={<div>zh-pricing</div>} />
+        <Route
+          path="/zh-CN/auth/callback"
+          element={<LocationEcho label="zh-auth-callback" />}
+        />
+        <Route
+          path="/en-US/auth/callback"
+          element={<LocationEcho label="en-auth-callback" />}
+        />
+        <Route
+          path="/en-US/prompts-echo"
+          element={<LocationEcho label="en-prompts-echo" />}
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -87,5 +109,84 @@ describe('LocaleGuard', () => {
 
     const second = render(<Harness initialPath="/boards" />);
     expect(await second.findByText('guarded-page')).toBeInTheDocument();
+  });
+
+  it('将携带 OAuth 错误参数的根路径和公开页面导向对应语言的 auth/callback', async () => {
+    const query =
+      'error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired';
+    localeState.locale = 'zh-CN';
+
+    const renderWrapped = (initialPath: string) =>
+      render(
+        <MemoryRouter initialEntries={[initialPath]}>
+          <LocaleGuard>
+            <Routes>
+              <Route
+                path="/zh-CN/auth/callback"
+                element={<LocationEcho label="zh-auth-callback" />}
+              />
+              <Route
+                path="/en-US/auth/callback"
+                element={<LocationEcho label="en-auth-callback" />}
+              />
+              <Route path="/zh-CN/prompts" element={<div>zh-prompts</div>} />
+              <Route path="/en-US/prompts" element={<div>en-prompts</div>} />
+              <Route path="*" element={<div>guarded-page</div>} />
+            </Routes>
+          </LocaleGuard>
+        </MemoryRouter>
+      );
+
+    const first = renderWrapped(`/?${query}`);
+    expect(
+      await first.findByText(
+        `zh-auth-callback:/zh-CN/auth/callback?${query}`
+      )
+    ).toBeInTheDocument();
+    first.unmount();
+
+    const second = renderWrapped(`/zh-CN/prompts?${query}`);
+    expect(
+      await second.findByText(
+        `zh-auth-callback:/zh-CN/auth/callback?${query}`
+      )
+    ).toBeInTheDocument();
+    second.unmount();
+
+    const third = renderWrapped(`/en-US/prompts?${query}`);
+    expect(
+      await third.findByText(
+        `en-auth-callback:/en-US/auth/callback?${query}`
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('在 LocaleGuard 重定向时剔除 _wtm_recovery 参数', async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/prompts?_wtm_recovery=1770000000000&utm_source=google'
+        ]}
+      >
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <LocaleGuard>
+                <div>guarded-page</div>
+              </LocaleGuard>
+            }
+          />
+          <Route
+            path="/en-US/prompts"
+            element={<LocationEcho label="en-prompts" />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByText('en-prompts:/en-US/prompts?utm_source=google')
+    ).toBeInTheDocument();
   });
 });

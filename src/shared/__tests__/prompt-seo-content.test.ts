@@ -5,7 +5,12 @@ import {
   renderSeoPageHtmlWithStatus,
   resolveSeoConfigForPathOrNull
 } from '../../../api/seo-page-render';
-import { PROMPT_SEO_ALIASES } from '../prompt-seo-content';
+import {
+  PROMPT_SEO_ALIASES,
+  PROMPT_SEO_PAGES
+} from '../prompt-seo-content';
+import { SEO_BLOG_POSTS, SEO_USE_CASES } from '../../../api/seo-content';
+import { AICZ_CLAUDE_URL, AICZ_GUIDES_URL } from '../aicz-links';
 import {
   PROMPT_STYLE_GRID_ALIAS_PATHS,
   PROMPT_STYLE_GRID_CANONICAL_PATH,
@@ -174,7 +179,7 @@ describe('prompt SEO aliases', () => {
 
   it('matches opportunity-page metadata to explicit search intent', () => {
     expect(resolveSeoConfigForPath('/portrait-prompts')).toMatchObject({
-      title: 'Portrait Prompt Examples for Realistic AI Photos | WebToMind',
+      title: 'Portrait Prompts: 5 Realistic AI Photo Templates | WebToMind',
       canonical: 'https://webtomind.com/portrait-prompts'
     });
     expect(resolveSeoConfigForPath('/ai-photo-prompts')).toMatchObject({
@@ -475,13 +480,16 @@ describe('prompt SEO SSR config', () => {
       'https://webtomind.com/gta-6-cover-girls-prompts'
     );
     expect(seo.title).toBe(
-      "GTA 6's Cover Girls AI Prompt Examples | WebToMind"
+      'GTA 6 Cover Girls Prompts: 4 Copy-Ready Templates | WebToMind'
     );
     expect(html).toContain(
-      '<h1>GTA 6&#39;s Cover Girls AI Prompt Examples</h1>'
+      '<h1>GTA 6 Cover Girls Prompts: 4 Copy-Ready Templates</h1>'
     );
-    expect(html).toContain('GTA 6&#39;s cover girls');
+    expect(html).not.toMatch(/search intent|long-tail seo/i);
     expect(html).toContain('GTA 6 cover girl');
+    expect(html).toContain('Copy-ready prompt templates');
+    expect(html).toContain('href="/gta-6-art-style-prompts"');
+    expect(html).toContain('href="/gta-vi-cover-prompts"');
     expect(html).toContain('Related prompt case links');
     expect(html).toContain('GTA 6&#39;s Cover Girls Sunset Protagonist Prompt');
     expect(html).toContain('GTA 6&#39;s Cover Girls Neon Duo Prompt');
@@ -862,9 +870,142 @@ describe('non-prompt SEO SSR body rendering', () => {
       '/en-US/blog/ai-image-prompt-examples-guide'
     );
 
-    expect(html).toContain('AI Image Prompt Examples Guide');
+    expect(html).toContain(
+      'AI Image Prompt Examples Guide: 5 Copy-Ready Templates'
+    );
+    expect(html).toContain('Copy-ready prompt examples');
     expect(html).toContain('What makes a good AI image prompt example?');
     expect(html).toContain('picture prompt examples');
     expect(html).toContain('Where can I copy free picture prompt examples?');
+  });
+
+  it('keeps public SEO metadata and copy free of leaked internal SEO jargon', () => {
+    const leakPattern = /search intent|long-tail seo|ranking signals|SEO gallery/i;
+    const allTexts = [
+      ...PROMPT_SEO_ALIASES.map((item) => JSON.stringify(item)),
+      ...PROMPT_SEO_PAGES.map((item) => JSON.stringify(item)),
+      ...SEO_BLOG_POSTS.map((item) => JSON.stringify(item)),
+      ...SEO_USE_CASES.map((item) => JSON.stringify(item))
+    ];
+    for (const serialized of allTexts) {
+      expect(serialized).not.toMatch(leakPattern);
+    }
+  });
+
+  it('renders the 4 rewritten English SEO pages with accurate template counts and meta lengths', () => {
+    const pages = [
+      {
+        path: '/gta-6-cover-girls-prompts',
+        expectedCount: 4,
+        expectedCanonical: 'https://webtomind.com/gta-6-cover-girls-prompts'
+      },
+      {
+        path: '/en-US/blog/ai-image-prompt-examples-guide',
+        expectedCount: 5,
+        expectedCanonical:
+          'https://webtomind.com/en-US/blog/ai-image-prompt-examples-guide'
+      },
+      {
+        path: '/portrait-prompts',
+        expectedCount: 5,
+        expectedCanonical: 'https://webtomind.com/portrait-prompts'
+      },
+      {
+        path: '/nano-banana-prompts',
+        expectedCount: 5,
+        expectedCanonical: 'https://webtomind.com/nano-banana-prompts'
+      }
+    ];
+
+    for (const item of pages) {
+      const rendered = renderSeoPageHtmlWithStatus(baseHtml, item.path);
+      const seo = resolveSeoConfigForPath(item.path);
+      expect(rendered.status).toBe(200);
+      expect(seo.canonical).toBe(item.expectedCanonical);
+      expect(seo.description.length).toBeGreaterThanOrEqual(120);
+      expect(seo.description.length).toBeLessThanOrEqual(155);
+      expect(seo.description).toContain(String(item.expectedCount));
+      expect(rendered.html.match(/<h1\b/gi)).toHaveLength(1);
+      expect(rendered.html).not.toMatch(/search intent/i);
+    }
+  });
+
+  it('renders the Chinese Pindou brand conversion page with 291-color chart and bidirectional links', () => {
+    const rendered = renderSeoPageHtmlWithStatus(
+      baseHtml,
+      '/zh-CN/blog/pindou-brand-color-code-conversion'
+    );
+    const seo = resolveSeoConfigForPath(
+      '/zh-CN/blog/pindou-brand-color-code-conversion'
+    );
+
+    expect(rendered.status).toBe(200);
+    expect(seo.canonical).toBe(
+      'https://webtomind.com/zh-CN/blog/pindou-brand-color-code-conversion'
+    );
+    expect(rendered.html.match(/<h1\b/gi)).toHaveLength(1);
+    expect(rendered.html).toContain('"@type":"BlogPosting"');
+    expect(rendered.html).toContain('H07');
+    expect(rendered.html).toContain('B09');
+    expect(rendered.html).toContain('/zh-CN/tools/pindou-pattern-maker');
+    expect(rendered.html).toContain('/zh-CN/blog/mard-bead-color-chart');
+    expect((rendered.html.match(/<tr>/g) || []).length).toBeGreaterThan(290);
+
+    const pindouTool = renderSeoPageHtmlWithStatus(
+      baseHtml,
+      '/zh-CN/tools/pindou-pattern-maker'
+    );
+    expect(pindouTool.html).toContain(
+      '/zh-CN/blog/pindou-brand-color-code-conversion'
+    );
+
+    const mardGuide = renderSeoPageHtmlWithStatus(
+      baseHtml,
+      '/zh-CN/blog/mard-bead-color-chart'
+    );
+    expect(mardGuide.html).toContain(
+      '/zh-CN/blog/pindou-brand-color-code-conversion'
+    );
+  });
+
+  it('renders the GTA 6 art style and full-body guide with bidirectional GTA cluster links', () => {
+    const rendered = renderSeoPageHtmlWithStatus(
+      baseHtml,
+      '/gta-6-art-style-prompts'
+    );
+    const seo = resolveSeoConfigForPath('/gta-6-art-style-prompts');
+
+    expect(rendered.status).toBe(200);
+    expect(seo.canonical).toBe('https://webtomind.com/gta-6-art-style-prompts');
+    expect(rendered.html.match(/<h1\b/gi)).toHaveLength(1);
+    expect(rendered.html).toContain('GTA 6 Art Style &amp; Full Body Character Prompt Guide');
+    expect(rendered.html).toContain('"@type":"CollectionPage"');
+    expect(rendered.html).toContain('"@type":"FAQPage"');
+    expect(rendered.html).toContain('href="/gta-6-cover-girls-prompts"');
+    expect(rendered.html).toContain('href="/gta-vi-cover-prompts"');
+
+    const gtaViHtml = renderSeoPageHtml(baseHtml, '/gta-vi-cover-prompts');
+    expect(gtaViHtml).toContain('href="/gta-6-art-style-prompts"');
+    expect(gtaViHtml).toContain('href="/gta-6-cover-girls-prompts"');
+  });
+
+  it('exposes AICZ /claude and /guides deep links with full UTM parameters in SSR HTML', () => {
+    const escapedClaude = AICZ_CLAUDE_URL.replace(/&/g, '&amp;');
+    const escapedGuides = AICZ_GUIDES_URL.replace(/&/g, '&amp;');
+    const paths = [
+      '/gta-6-cover-girls-prompts',
+      '/gta-6-art-style-prompts',
+      '/en-US/blog/ai-image-prompt-examples-guide',
+      '/zh-CN/blog/pindou-brand-color-code-conversion',
+      '/zh-CN/tools/pindou-pattern-maker',
+      '/zh-CN/overview'
+    ];
+
+    for (const path of paths) {
+      const rendered = renderSeoPageHtmlWithStatus(baseHtml, path);
+      expect(rendered.status).toBe(200);
+      expect(rendered.html).toContain(`href="${escapedClaude}"`);
+      expect(rendered.html).toContain(`href="${escapedGuides}"`);
+    }
   });
 });

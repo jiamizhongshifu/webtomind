@@ -35,8 +35,10 @@ import { rewriteAllowlistedSupabasePublicMediaUrl } from '../src/shared/migrated
 import { SREF_EXTERNAL_REFERENCES } from '../src/shared/sref-external-references.js';
 import {
   getLocalizedSeoPath,
-  getSeoAlternatePaths
+  getSeoAlternatePaths,
+  isPromptSeoAliasPath
 } from '../src/shared/seo-route-paths.js';
+import { AICZ_DEEP_LINKS } from '../src/shared/aicz-links.js';
 import { hasVideoPromptHubPublishingThreshold } from '../src/shared/prompt-seo-quality.js';
 import { buildSeoBlogCta } from '../src/shared/seo-blog-cta.js';
 
@@ -98,6 +100,12 @@ type PromptSeoBodySection = {
   items: string[];
 };
 
+type PromptSeoBodyQuickCopy = {
+  title: string;
+  model?: string;
+  prompt: string;
+};
+
 type PromptSeoBodyContent = {
   locale: Locale;
   title: string;
@@ -105,6 +113,7 @@ type PromptSeoBodyContent = {
   badge?: string;
   intent?: string;
   keywords: string[];
+  quickCopyPrompts?: PromptSeoBodyQuickCopy[];
   workflow: string[];
   examples: string[];
   cases: PromptSeoBodyCase[];
@@ -583,6 +592,15 @@ function getPromptAliasBodyContent(
       alias.workflow || targetPage?.workflow
         ? getLocalizedList(alias.workflow || targetPage?.workflow, locale)
         : fallback.workflow,
+    quickCopyPrompts: (
+      alias.quickCopyPrompts ||
+      targetPage?.quickCopyPrompts ||
+      []
+    ).map((item) => ({
+      title: localizedText(item.title, locale),
+      model: item.model,
+      prompt: localizedText(item.prompt, locale)
+    })),
     examples:
       alias.examples || targetPage?.examples
         ? getLocalizedList(alias.examples || targetPage?.examples, locale)
@@ -611,7 +629,11 @@ function getPromptAliasBodyContent(
       ...(alias.relatedLinks || []).map((link) => ({
         title: localizedText(link.title, locale),
         description: localizedText(link.description, locale),
-        href: getLocalizedPath(locale, link.path)
+        href:
+          isPromptSeoAliasPath(link.path) ||
+          /^\/(?:zh-CN|en-US)(?:\/|$)/.test(link.path)
+            ? link.path
+            : getLocalizedPath(locale, link.path)
       })),
       ...(targetPage ? getPromptSeoLinks(locale, targetPage) : fallback.links)
     ].slice(0, 12)
@@ -1287,6 +1309,22 @@ function renderPromptSeoBody(content: PromptSeoBodyContent): string {
     )
     .join('');
 
+  const quickCopyHtml =
+    content.quickCopyPrompts && content.quickCopyPrompts.length > 0
+      ? `<section><h2>${
+          isEnglish ? 'Copy-ready prompt templates' : '可一键复制提示词模板'
+        }</h2>${content.quickCopyPrompts
+          .map(
+            (item) => `<article>
+          <h3>${escapeHtml(item.title)}${
+            item.model ? ` <span>(${escapeHtml(item.model)})</span>` : ''
+          }</h3>
+          <p>${escapeHtml(item.prompt)}</p>
+        </article>`
+          )
+          .join('')}</section>`
+      : '';
+
   return `<main id="prompt-seo-ssr" class="seo-fallback prompt-seo-fallback" data-webtomind-ssr="prompt-seo">
     <article>
       ${content.badge ? `<p>${escapeHtml(content.badge)}</p>` : ''}
@@ -1294,6 +1332,7 @@ function renderPromptSeoBody(content: PromptSeoBodyContent): string {
       <p>${escapeHtml(content.description)}</p>
       ${content.intent ? `<p>${escapeHtml(content.intent)}</p>` : ''}
       <p class="prompt-seo-ssr-cta"><a href="/image?source=seo_prompt_landing">${isEnglish ? 'Start creating' : '开始创作'}</a></p>
+      ${quickCopyHtml}
       ${keywords ? `<section><h2>${labels.keywords}</h2><p>${keywords}</p></section>` : ''}
       ${cases ? `<section><h2>${labels.cases}</h2><ul>${cases}</ul></section>` : ''}
       ${links ? `<section><h2>${labels.links}</h2><ul>${links}</ul></section>` : ''}
@@ -1301,8 +1340,24 @@ function renderPromptSeoBody(content: PromptSeoBodyContent): string {
       ${workflow ? `<section><h2>${labels.workflow}</h2><ol>${workflow}</ol></section>` : ''}
       ${sections}
       ${faq ? `<section><h2>${labels.faq}</h2>${faq}</section>` : ''}
+      ${renderAiczDeepLinksSection(content.locale)}
     </article>
   </main>`;
+}
+
+function renderAiczDeepLinksSection(locale: Locale): string {
+  const isEnglish = locale === 'en-US';
+  const items = AICZ_DEEP_LINKS.map(
+    (item) => `<li>
+      <a href="${escapeHtml(item.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+        localizedText(item.label, locale)
+      )}</a>
+      <span>${escapeHtml(localizedText(item.description, locale))}</span>
+    </li>`
+  ).join('');
+  return `<section><h2>${
+    isEnglish ? 'AI membership resources' : 'AI 会员与代充资源'
+  }</h2><ul>${items}</ul></section>`;
 }
 
 function renderSeoLinks(links: PromptSeoBodyLink[]): string {
@@ -1381,6 +1436,7 @@ function renderBlogHubSeoBody(locale: Locale): string {
       <section><h2>${isEnglish ? 'Hot-keyword and workflow guides' : '热门关键词与使用场景指南'}</h2>${useCases}</section>
       <section><h2>${isEnglish ? 'Blog articles' : '博客文章'}</h2>${posts}</section>
       <section><h2>${isEnglish ? 'Continue in WebToMind' : '继续使用 WebToMind'}</h2><ul>${links}</ul></section>
+      ${renderAiczDeepLinksSection(locale)}
     </article>
   </main>`;
 }
@@ -1450,14 +1506,21 @@ function renderBlogDetailSeoBody(locale: Locale, slug: string): string | null {
     description: localizedText(item.summary, locale),
     href: getLocalizedPath(locale, `/blog/${item.slug}`)
   }));
-  const isPindouPost = post.slug.startsWith('pindou-');
+  const isPindouPost =
+    post.slug.startsWith('pindou-') || post.slug === 'mard-bead-color-chart';
   const relatedPosts = isPindouPost
     ? [
         ...SEO_BLOG_POSTS.filter(
-          (item) => item.slug !== post.slug && item.slug.startsWith('pindou-')
+          (item) =>
+            item.slug !== post.slug &&
+            (item.slug.startsWith('pindou-') ||
+              item.slug === 'mard-bead-color-chart')
         ),
         ...SEO_BLOG_POSTS.filter(
-          (item) => item.slug !== post.slug && !item.slug.startsWith('pindou-')
+          (item) =>
+            item.slug !== post.slug &&
+            !item.slug.startsWith('pindou-') &&
+            item.slug !== 'mard-bead-color-chart'
         )
       ].slice(0, 3)
     : SEO_BLOG_POSTS.filter((item) => item.slug !== post.slug).slice(0, 3);
@@ -1502,7 +1565,13 @@ function renderBlogDetailSeoBody(locale: Locale, slug: string): string | null {
   )
     .map((item) => `<li>${escapeHtml(item)}</li>`)
     .join('');
+  const postRelatedLinks = (post.relatedLinks || []).map((link) => ({
+    title: localizedText(link.title, locale),
+    description: localizedText(link.description, locale),
+    href: getLocalizedPath(locale, link.path)
+  }));
   const links = renderSeoLinks([
+    ...postRelatedLinks,
     ...getCoreSeoLinks(locale),
     ...relatedUseCases
   ]);
@@ -1525,6 +1594,7 @@ function renderBlogDetailSeoBody(locale: Locale, slug: string): string | null {
       <section><h2>${isEnglish ? 'Key workflow points' : '主体要点'}</h2><ol>${bodyPoints}</ol></section>
       ${relatedReading ? `<section><h2>${isEnglish ? 'More articles' : '更多文章'}</h2>${relatedReading}</section>` : ''}
       <section><h2>${isEnglish ? 'Related prompts and creation links' : '相关 Prompt 与创作入口'}</h2><ul>${links}</ul></section>
+      ${renderAiczDeepLinksSection(locale)}
     </article>
     ${bootstrap}
   </main>`;
@@ -1580,15 +1650,33 @@ function renderUseCaseDetailSeoBody(
     ...relatedBlogPosts
   ]);
 
+  const quickCopyHtml =
+    useCase.quickCopyPrompts && useCase.quickCopyPrompts.length > 0
+      ? `<section><h2>${
+          isEnglish ? 'Copy-ready prompt examples' : '可一键复制提示词示例'
+        }</h2>${useCase.quickCopyPrompts
+          .map(
+            (item) => `<article>
+          <h3>${escapeHtml(localizedText(item.title, locale))}${
+            item.model ? ` <span>(${escapeHtml(item.model)})</span>` : ''
+          }</h3>
+          <p>${escapeHtml(localizedText(item.prompt, locale))}</p>
+        </article>`
+          )
+          .join('')}</section>`
+      : '';
+
   return `<main id="marketing-seo-ssr" class="seo-fallback marketing-seo-fallback" data-webtomind-ssr="marketing-seo">
     <article>
       <p>${isEnglish ? 'WebToMind use case' : 'WebToMind 使用场景'}</p>
       <h1>${escapeHtml(localizedText(useCase.title, locale))}</h1>
       <p>${escapeHtml(localizedText(useCase.summary, locale))}</p>
+      ${quickCopyHtml}
       <section><h2>${isEnglish ? 'Workflow steps' : '步骤摘要'}</h2><ol>${steps}</ol></section>
       ${faq ? `<section><h2>${isEnglish ? 'Common questions' : '常见问题'}</h2>${faq}</section>` : ''}
       ${relatedReading ? `<section><h2>${isEnglish ? 'More articles' : '更多文章'}</h2>${relatedReading}</section>` : ''}
       <section><h2>${isEnglish ? 'Related prompts and creation links' : '相关 Prompt 与创作入口'}</h2><ul>${links}</ul></section>
+      ${renderAiczDeepLinksSection(locale)}
     </article>
   </main>`;
 }
@@ -1646,6 +1734,7 @@ function renderPricingSeoBody(locale: Locale): string {
       <section><h2>${isEnglish ? 'What credits cover' : '积分用途'}</h2><ul>${creditUses}</ul></section>
       <section><h2>${isEnglish ? 'Pricing FAQ' : '价格 FAQ'}</h2>${faq}</section>
       <section><h2>${isEnglish ? 'Entry links' : '入口链接'}</h2><ul>${links}</ul></section>
+      ${renderAiczDeepLinksSection(locale)}
     </article>
   </main>`;
 }
@@ -1756,6 +1845,7 @@ function renderComfySeoBody(locale: Locale): string {
       <section><h2>${isEnglish ? 'Migration workflow' : '迁移工作流'}</h2><ol>${workflow}</ol></section>
       <section><h2>${isEnglish ? 'Checker FAQ' : '检查器 FAQ'}</h2>${faq}</section>
       <section><h2>${isEnglish ? 'Entry links' : '入口链接'}</h2><ul>${links}</ul></section>
+      ${renderAiczDeepLinksSection(locale)}
     </article>
   </main>`;
 }
@@ -1867,6 +1957,15 @@ export function renderPindouSeoBody(locale: Locale): string {
         ? 'Read the 291-color MARD chart and map codes before buying beads.'
         : '查看 291 色 MARD 拼豆色卡，按色号对照后再备料。',
       href: getLocalizedPath(locale, '/blog/mard-bead-color-chart')
+    },
+    {
+      title: isEnglish
+        ? 'COCO, Manman, Panpan & Mixiaowo to MARD chart'
+        : 'COCO / 漫漫 / 盼盼 / 咪小窝与 MARD 色号互转对照表',
+      description: isEnglish
+        ? 'Convert all 291 bead color codes across five Chinese fuse-bead brands.'
+        : '按 291 色标准色卡快速互查五大品牌拼豆色号，跨品牌补豆不买错。',
+      href: getLocalizedPath(locale, '/blog/pindou-brand-color-code-conversion')
     },
     {
       title: isEnglish ? 'Print a bead chart' : '打印拼豆图纸',
@@ -2141,6 +2240,7 @@ export function renderPindouSeoBody(locale: Locale): string {
     'pindou-beginner-guide',
     'pindou-ironing-guide',
     'mard-bead-color-chart',
+    'pindou-brand-color-code-conversion',
     'pindou-printing-guide',
     'pindou-bead-size-guide'
   ];
@@ -2170,6 +2270,7 @@ export function renderPindouSeoBody(locale: Locale): string {
       <section><h2>${isEnglish ? 'Bead pattern tutorials' : '拼豆教程'}</h2><ul>${tutorialLinks}</ul></section>
       <section><h2>${isEnglish ? 'Related free tools' : '相关免费工具'}</h2><ul>${relatedTools}</ul></section>
       <section><h2>${isEnglish ? 'Entry links' : '入口链接'}</h2><ul>${links}</ul></section>
+      ${renderAiczDeepLinksSection(locale)}
       <p class="seo-last-updated"><time datetime="2026-08-11">${isEnglish ? 'Last reviewed: 2026-08-11 · maintained by the WebToMind product team' : '最后更新：2026-08-11 · WebToMind 产品团队维护'}</time></p>
     </article>
   </main>`;
@@ -2306,6 +2407,7 @@ function getMarketingSeoBodyForPath(rawPath: string): string | null {
         <p>${escapeHtml(seo.description)}</p>
         ${updateItems}
         <section><h2>${isEnglish ? 'Explore WebToMind' : '继续探索 WebToMind'}</h2><ul>${links}</ul></section>
+        ${renderAiczDeepLinksSection(locale)}
       </article>
     </main>`;
   }

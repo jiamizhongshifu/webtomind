@@ -50,3 +50,23 @@ it('does not send a durable marketing event when collection is denied or unresol
   fireEvent.click(screen.getByRole('link'));
   expect(recordClientConversionEvent).not.toHaveBeenCalled();
 });
+
+it('renders /claude and /guides deep links with full UTM parameters in banner variant', () => {
+  vi.mocked(isAnalyticsCollectionAllowed).mockReturnValue(false);
+  render(
+    <AiRechargeLink
+      placement="create_home"
+      locale="zh-CN"
+      variant="banner"
+    />
+  );
+  const hrefs = screen
+    .getAllByRole('link')
+    .map((node) => node.getAttribute('href'));
+  expect(hrefs).toContain(
+    'https://aicz.vip/claude?utm_source=webtomind&utm_medium=referral&utm_campaign=ai_membership'
+  );
+  expect(hrefs).toContain(
+    'https://aicz.vip/guides?utm_source=webtomind&utm_medium=referral&utm_campaign=ai_membership'
+  );
+});

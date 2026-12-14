@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/shared/ui';
 import { stripLocaleRoutePrefix } from '@/shared/seo-route-paths';
+import { hasOAuthErrorParams } from '@/shared/url-hygiene';
 import {
   initializeAnalyticsPageView,
   loadGoogleAnalytics,
@@ -96,6 +97,10 @@ export function AnalyticsConsentGate() {
     () => isPublicAnalyticsRoute(location.pathname),
     [location.pathname]
   );
+  const hasOAuthErrorQuery = useMemo(
+    () => hasOAuthErrorParams(new URLSearchParams(location.search)),
+    [location.search]
+  );
   const isProductionHost = isProductionAnalyticsHost(window.location.hostname);
   const isEnglish = location.pathname.startsWith('/en-US');
   const hasMobilePromptNavigation = stripLocaleRoutePrefix(
@@ -115,6 +120,7 @@ export function AnalyticsConsentGate() {
     syncClarityConsent(consent);
     const enabled =
       isPublicRoute &&
+      !hasOAuthErrorQuery &&
       consent !== 'denied' &&
       isProductionHost &&
       !isInternalAnalyticsTestRun();
@@ -138,7 +144,13 @@ export function AnalyticsConsentGate() {
       location: window.location.href,
       title: document.title
     });
-  }, [consent, isProductionHost, isPublicRoute, location.pathname]);
+  }, [
+    consent,
+    hasOAuthErrorQuery,
+    isProductionHost,
+    isPublicRoute,
+    location.pathname
+  ]);
 
   const decide = (nextConsent: Exclude<AnalyticsConsent, null>) => {
     try {

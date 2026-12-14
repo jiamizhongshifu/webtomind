@@ -33,6 +33,13 @@ export interface MarketingCtaLink {
   variant?: 'primary' | 'secondary';
 }
 
+export interface MarketingQuickCopyPrompt {
+  id: string;
+  title: LocalizedText;
+  model?: string;
+  prompt: LocalizedText;
+}
+
 export interface UseCaseTutorial {
   id: string;
   slug: string;
@@ -43,6 +50,7 @@ export interface UseCaseTutorial {
   audience: LocalizedText;
   duration: LocalizedText;
   difficulty: LocalizedText;
+  quickCopyPrompts?: MarketingQuickCopyPrompt[];
   steps: LocalizedText[];
   outcomes: LocalizedText[];
   ctaLinks?: MarketingCtaLink[];
@@ -471,12 +479,12 @@ export const USE_CASES: UseCaseItem[] = [
     category: { zh: 'AI Prompt 案例', en: 'AI Prompt Examples' },
     coverImage: MARKETING_COVERS.useCasePromptLibrary,
     title: {
-      zh: 'AI 图片提示词案例指南',
-      en: 'AI Image Prompt Examples Guide'
+      zh: 'AI 图片提示词案例指南：5 套可一键复制模板',
+      en: 'AI Image Prompt Examples Guide: 5 Copy-Ready Templates'
     },
     summary: {
-      zh: '用主体、场景、构图、镜头、光影、材质、风格和约束拆解可复用的 AI image prompt examples。',
-      en: 'Break reusable AI image prompt examples into subject, scene, composition, lens, lighting, material, style and constraints.'
+      zh: '精选 5 套可一键复制的 AI 图片提示词模板，适配 GPT Image 2、Nano Banana、Flux 与 Seedream，拆解主体、镜头与光影槽位，免登录直接改写。',
+      en: 'Copy 5 proven AI image prompt examples and picture prompt templates for GPT Image 2, Nano Banana, Flux and Seedream. Free, no login required.'
     },
     action: { zh: '查看案例', en: 'View Examples' },
     href: '/en-US/prompts'
@@ -882,12 +890,12 @@ export const USE_CASE_TUTORIALS: UseCaseTutorial[] = [
     category: { zh: 'AI Prompt 案例', en: 'AI Prompt Examples' },
     coverImage: MARKETING_COVERS.useCasePromptLibrary,
     title: {
-      zh: 'AI 图片提示词案例指南',
-      en: 'AI Image Prompt Examples Guide'
+      zh: 'AI 图片提示词案例指南：5 套可一键复制模板',
+      en: 'AI Image Prompt Examples Guide: 5 Copy-Ready Templates'
     },
     summary: {
-      zh: '用主体、场景、构图、镜头、光影、材质、风格和约束拆解可复用的 AI image prompt examples。',
-      en: 'Break reusable AI image prompt examples into subject, scene, composition, lens, lighting, material, style and constraints.'
+      zh: '精选 5 套可一键复制的 AI 图片提示词模板，适配 GPT Image 2、Nano Banana、Flux 与 Seedream，拆解主体、镜头与光影槽位，免登录直接改写。',
+      en: 'Copy 5 proven AI image prompt examples and picture prompt templates for GPT Image 2, Nano Banana, Flux and Seedream. Free, no login required.'
     },
     audience: {
       zh: '需要可复制案例的 AI 图片创作者、营销团队和内容运营',
@@ -895,6 +903,68 @@ export const USE_CASE_TUTORIALS: UseCaseTutorial[] = [
     },
     duration: { zh: '12 分钟', en: '12 min' },
     difficulty: { zh: '初级', en: 'Beginner' },
+    quickCopyPrompts: [
+      {
+        id: 'guide-product-hero',
+        title: {
+          zh: '电商商品棚拍主图模板',
+          en: 'Studio E-Commerce Product Hero'
+        },
+        model: 'GPT Image 2 / Seedream',
+        prompt: {
+          zh: '1:1 商业商品棚拍主图，无品牌琥珀色玻璃滴管精华瓶置于米白洞石台面，斜射清晨柔光拉出干净长投影，表面点缀细微水珠，右侧保留 35% 干净浅米色留白用于文案排版，写实玻璃质感，无文字、无水印、无 logo。',
+          en: '1:1 commercial studio product hero shot of an unbranded amber glass dropper serum bottle resting on a warm travertine block, soft angled morning key light casting crisp shadows, subtle water droplets on glass, clean 35% right-side negative space for ad copy, realistic reflections, no readable text, no logos.'
+        }
+      },
+      {
+        id: 'guide-editorial-portrait',
+        title: {
+          zh: '自然窗光写实人像模板',
+          en: 'Natural-Light Editorial Portrait'
+        },
+        model: 'GPT Image 2 / Flux',
+        prompt: {
+          zh: '3:4 真实编辑风半身人像，成年女性设计师身穿燕麦色针织开衫站在明亮工作室窗边，柔和侧逆自然光，85mm f/2.0 浅景深，真实毛孔与发丝细节，自然微笑表情，中性极简浅灰墙面背景，无过度磨皮、无文字、无水印。',
+          en: '3:4 editorial half-body portrait of an adult female product designer in an oatmeal knit cardigan beside a sunlit studio window, soft directional daylight, 85mm f/2.0 shallow depth of field, authentic skin texture and hair detail, calm natural expression, clean light-gray studio wall, no over-smoothing, no text.'
+        }
+      },
+      {
+        id: 'guide-social-cover',
+        title: {
+          zh: '9:16 社媒封面底图（含标题安全区）',
+          en: '9:16 Social Cover with Title-Safe Space'
+        },
+        model: 'Nano Banana / GPT Image 2',
+        prompt: {
+          zh: '9:16 竖版社媒封面底图，极简木质工作台俯拍，摆放陶瓷手冲咖啡杯、打开的素描本和暖色台灯，顶部 30% 保留纯奶油白空白区域方便后期放标题，温暖清晨阳光，清晰聚焦，无文字、无杂乱小物件、无品牌标识。',
+          en: '9:16 vertical social cover base, top-down desk flat lay with a matte ceramic coffee cup, open sketchbook and brass desk lamp on warm oak, clean cream surface occupying the upper 30% for headline typography, crisp morning sunlight, clean composition, no text, no logos.'
+        }
+      },
+      {
+        id: 'guide-character-sheet',
+        title: {
+          zh: '角色一致性三视图模板',
+          en: 'Consistent Character Reference Sheet'
+        },
+        model: 'Nano Banana / Flux',
+        prompt: {
+          zh: '16:9 原创角色三视图设定图，同一位成年男性科幻机械师的正面、侧面与背面全身站姿，海军蓝工装夹克、铜色护腕、灰色束脚裤与黑色短靴，统一面部识别特征、体型比例与色彩，纯浅灰无缝背景，利落半写实插画上色，无文字标注。',
+          en: '16:9 original character reference sheet showing the same adult male sci-fi mechanic in front, side and back full-body views, navy utility jacket, copper bracer, slate cargo pants and black work boots, locked facial features and proportions across all poses, flat light-gray backdrop, crisp semi-realistic illustration, no text labels.'
+        }
+      },
+      {
+        id: 'guide-cinematic-scene',
+        title: {
+          zh: '电影感建筑空间场景模板',
+          en: 'Cinematic Architectural Interior Scene'
+        },
+        model: 'Flux / Seedream',
+        prompt: {
+          zh: '16:9 电影感建筑空间广角画面，黄昏时分极简日式清水混凝土海景书屋，落地玻璃窗外是琥珀色日落海面，室内暖黄间接灯光照亮原木长书架与阅读长桌，24mm 建筑摄影镜头横平竖直无畸变，柔和胶片颗粒与空气透视，无人物、无文字、无水印。',
+          en: '16:9 cinematic architectural wide shot of a minimalist concrete seaside library at dusk, floor-to-ceiling glass framing an amber sunset horizon, warm indirect interior lighting illuminating timber bookshelves and a long reading table, 24mm architectural lens with straight vertical lines, subtle film grain, no people, no text, no watermark.'
+        }
+      }
+    ],
     steps: [
       {
         zh: '先明确图片用途,例如商品图、海报、人像、角色设定或社媒封面。',
@@ -919,12 +989,36 @@ export const USE_CASE_TUTORIALS: UseCaseTutorial[] = [
     ],
     outcomes: [
       {
-        zh: '获得可直接改写的 AI image prompt examples 结构。',
-        en: 'Get a reusable structure for adapting AI image prompt examples.'
+        zh: '直接拿走 5 套可改写的 AI 图片提示词结构，跨模型保持稳定出图。',
+        en: 'Copy 5 adaptable AI image prompt structures that produce consistent results across models.'
       },
       {
-        zh: '把免费案例流量导向 AI image prompts 案例库和创作台。',
-        en: 'Route free example traffic toward the AI image prompts library and studio.'
+        zh: '无缝衔接 WebToMind Prompt 案例库与图像创作台，免登录即可浏览复制。',
+        en: 'Continue seamlessly in the WebToMind prompt library and image studio without signing up first.'
+      }
+    ],
+    ctaLinks: [
+      {
+        label: {
+          zh: '浏览更多 AI 图片提示词案例',
+          en: 'Browse all AI image prompt examples'
+        },
+        href: {
+          zh: '/zh-CN/prompts?source=seo_prompt_examples_guide',
+          en: '/en-US/prompts?source=seo_prompt_examples_guide'
+        },
+        variant: 'primary'
+      },
+      {
+        label: {
+          zh: '打开创作工作台测试模板',
+          en: 'Test a template in WebToMind Studio'
+        },
+        href: {
+          zh: '/zh-CN/image?source=seo_prompt_examples_guide',
+          en: '/en-US/image?source=seo_prompt_examples_guide'
+        },
+        variant: 'secondary'
       }
     ]
   },
@@ -1063,8 +1157,8 @@ export const USE_CASE_TUTORIALS: UseCaseTutorial[] = [
     ],
     outcomes: [
       {
-        zh: '获得一套承接 spacexai 长尾关键词的中立解释页和内容生产流程。',
-        en: 'Get a neutral explainer and content workflow for capturing the spacexai long-tail keyword.'
+        zh: '获得一套中立清晰的 spacexai 背景梳理与内容生产流程。',
+        en: 'Get a clear, neutral spacexai explainer and repeatable research-to-content workflow.'
       },
       {
         zh: '把热点搜索流量导向 WebToMind 的 prompt 案例库、创作台和资料复用工作流。',
@@ -1136,8 +1230,8 @@ export const USE_CASE_TUTORIALS: UseCaseTutorial[] = [
     ],
     outcomes: [
       {
-        zh: '获得一套承接 DeepSeek Harness 长尾关键词的中立解释页和内容生产流程。',
-        en: 'Get a neutral explainer and content workflow for capturing the DeepSeek Harness long-tail keyword.'
+        zh: '获得一套中立清晰的 DeepSeek Harness 背景梳理与 Agent 创作流程。',
+        en: 'Get a clear, neutral DeepSeek Harness explainer and repeatable agent creation workflow.'
       },
       {
         zh: '把热点搜索流量导向 WebToMind 的博客聚合页、Prompt 案例库和创作台。',
@@ -2683,6 +2777,94 @@ export const BLOG_POSTS: BlogPostItem[] = [
           en: '/en-US/tools/pindou-pattern-maker?source=seo_mard_color_chart'
         },
         variant: 'primary'
+      },
+      {
+        label: {
+          zh: 'COCO / 漫漫 / 盼盼 / 咪小窝与 MARD 互转对照表',
+          en: 'COCO, Manman, Panpan & Mixiaowo to MARD Chart'
+        },
+        href: {
+          zh: '/zh-CN/blog/pindou-brand-color-code-conversion',
+          en: '/en-US/blog/pindou-brand-color-code-conversion'
+        },
+        variant: 'secondary'
+      }
+    ]
+  },
+  {
+    id: 'seo-pindou-brand-color-code-conversion',
+    slug: 'pindou-brand-color-code-conversion',
+    coverImage: MARKETING_COVERS.beadMardChart,
+    title: {
+      zh: 'COCO / 漫漫 / 盼盼 / 咪小窝拼豆色号与 MARD 互转对照表（291 色）',
+      en: 'COCO, Manman, Panpan & Mixiaowo to MARD Bead Color Chart (291)'
+    },
+    excerpt: {
+      zh: '提供 291 色 MARD 与 COCO、漫漫、盼盼、咪小窝拼豆色号互转对照表，支持按色号与 HEX 速查，并可直达拼豆生成器按品牌切换色板。',
+      en: 'Convert 291 fuse-bead color codes across MARD, COCO, Manman, Panpan and Mixiaowo with HEX swatches, then switch palettes free in our bead maker.'
+    },
+    tag: { zh: '拼豆色号互转', en: 'Bead Code Conversion' },
+    date: '2026-12-14',
+    readTime: { zh: '4 分钟阅读', en: '4 min read' },
+    author: { zh: 'WebToMind 产品团队', en: 'WebToMind Product Team' },
+    keywords: [
+      { zh: 'COCO 拼豆色号对照表', en: 'COCO bead color chart' },
+      { zh: '漫漫拼豆色号转 MARD', en: 'Manman to MARD bead codes' },
+      { zh: '盼盼拼豆色号对照', en: 'Panpan bead color codes' },
+      { zh: '咪小窝拼豆色号互转', en: 'Mixiaowo bead color chart' },
+      { zh: 'MARD 291 色号互转', en: 'MARD 291 color conversion' }
+    ],
+    content: [
+      {
+        zh: '很多拼豆图纸默认标的是 MARD 291 色号，但手里囤的珠子可能是 COCO、漫漫、盼盼或咪小窝。为了避免跨品牌补豆买错色，本页直接复用 WebToMind 拼豆生成器内置的 291 色标准色卡，把同一标准色（同一 HEX 色值）在五大品牌里的对应色号并排对照。',
+        en: 'Many fuse-bead patterns list MARD 291 codes while your storage box holds COCO, Manman, Panpan or Mixiaowo beads. This page reuses the exact 291-color dataset from the WebToMind bead pattern maker so every HEX swatch maps directly across all five brands.'
+      },
+      {
+        zh: '五个品牌的命名规律各有特点：MARD（如 A01、H07、ZG1）与 COCO（如 E02、B09、GB1）均采用字母加两位数字；漫漫包含单字母色系以及 DH、IC、YX、ZG 等系列前缀；盼盼为 1–291 纯数字编号；咪小窝大部分使用数字编号，部分夜光/珠光特殊色保留 W2–W5 与 ZG1–ZG8 前缀。',
+        en: 'Each brand follows its own coding pattern: MARD (A01, H07, ZG1) and COCO (E02, B09, GB1) pair letters with two-digit numbers; Manman uses letter groups plus DH, IC, YX and ZG prefixes; Panpan uses numeric codes 1–291; Mixiaowo is mostly numeric while keeping W2–W5 and ZG1–ZG8 prefixes for specialty series.'
+      },
+      {
+        zh: '常见高频基础色实测对照示例（均取自下方 291 色真实数据表）：纯黑 #000000 为 MARD H07 ↔ COCO B09 ↔ 漫漫 F7 ↔ 盼盼 14 ↔ 咪小窝 14；纯白 #FEFFFF 为 MARD H02 ↔ COCO A01 ↔ 漫漫 F2 ↔ 盼盼 1 ↔ 咪小窝 1；浅黄 #FAF4C8 为 MARD A01 ↔ COCO E02 ↔ 漫漫 E2 ↔ 盼盼 65 ↔ 咪小窝 77；正红 #E7002F 为 MARD F05 ↔ COCO C07 ↔ 漫漫 A5 ↔ 盼盼 5 ↔ 咪小窝 5；浅肤色 #FFE2CE 为 MARD G01 ↔ COCO Z02 ↔ 漫漫 E3 ↔ 盼盼 76 ↔ 咪小窝 81；珠光粉 #DAABB3 为 MARD ZG1 ↔ COCO GB1 ↔ 漫漫 ZG1 ↔ 盼盼 254 ↔ 咪小窝 ZG1。',
+        en: 'Verified staple examples from the 291-color chart below: Black #000000 maps to MARD H07, COCO B09, Manman F7, Panpan 14, Mixiaowo 14; Pure White #FEFFFF maps to MARD H02, COCO A01, Manman F2, Panpan 1, Mixiaowo 1; Light Yellow #FAF4C8 maps to MARD A01, COCO E02, Manman E2, Panpan 65, Mixiaowo 77; True Red #E7002F maps to MARD F05, COCO C07, Manman A5, Panpan 5, Mixiaowo 5; Fair Skin #FFE2CE maps to MARD G01, COCO Z02, Manman E3, Panpan 76, Mixiaowo 81.'
+      },
+      {
+        zh: '需特别留意一个色号空缺：深灰棕 #55514C 在 MARD 为 R13、COCO 为 L13、盼盼与咪小窝均为 152，而漫漫色系中无对应编号（表中标为“-”），遇到该色号时建议用相近灰棕色替代或在生成器内直接合并相近色。',
+        en: 'Note one gap in the 291-color matrix: dark warm gray #55514C maps to MARD R13, COCO L13, Panpan 152 and Mixiaowo 152, while Manman has no direct equivalent (marked "-"). Substitute an adjacent neutral shade or merge similar colors inside the generator.'
+      },
+      {
+        zh: '如果你不想手工逐格查表，直接打开 WebToMind 免费拼豆图案生成器，上传图片后在色板里选中 MARD、COCO、漫漫、盼盼或咪小窝任意一套，图纸每格标号、PNG/PDF 分页蓝图与 CSV 采购清单会自动按目标品牌色号输出。',
+        en: 'To skip manual lookups, open the free WebToMind bead pattern maker and select MARD, COCO, Manman, Panpan or Mixiaowo directly—every cell label, PNG/PDF worksheet and CSV shopping list exports in your chosen brand automatically.'
+      }
+    ],
+    colorChart: {
+      systems: [...PINDOU_COLOR_CHART_SYSTEMS],
+      rows: PINDOU_COLOR_CHART_ROWS.map((row) => ({
+        hex: row.hex,
+        codes: PINDOU_COLOR_CHART_SYSTEMS.map((system) => row.systems[system])
+      }))
+    },
+    ctaLinks: [
+      {
+        label: {
+          zh: '打开拼豆图案生成器（五套品牌色板直出）',
+          en: 'Open the bead pattern maker'
+        },
+        href: {
+          zh: '/zh-CN/tools/pindou-pattern-maker?source=seo_pindou_brand_conversion',
+          en: '/en-US/tools/pindou-pattern-maker?source=seo_pindou_brand_conversion'
+        },
+        variant: 'primary'
+      },
+      {
+        label: {
+          zh: '查看 MARD 拼豆色号对照表（291 色）',
+          en: 'Read the MARD 291-color chart guide'
+        },
+        href: {
+          zh: '/zh-CN/blog/mard-bead-color-chart',
+          en: '/en-US/blog/mard-bead-color-chart'
+        },
+        variant: 'secondary'
       }
     ]
   },

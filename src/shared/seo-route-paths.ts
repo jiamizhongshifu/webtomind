@@ -52,6 +52,7 @@ export const PROMPT_SEO_ALIAS_PATHS = [
   '/poster-design-prompts',
   '/gta-vi-cover-prompts',
   '/gta-6-cover-girls-prompts',
+  '/gta-6-art-style-prompts',
   '/brand-identity-prompts',
   '/3d-figurine-prompts',
   '/clay-aesthetic-prompts'

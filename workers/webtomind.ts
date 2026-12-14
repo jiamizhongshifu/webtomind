@@ -169,7 +169,17 @@ import {
 import { renderSitemapResponse } from '../api/sitemap-render';
 import { assertPromptCaseAdmin } from '../api/admin/prompt-case-auth';
 import { getCorsHeadersForRequest, getSupabaseAdmin } from '../api/utils/auth';
-import { isExactSeoPath } from '../src/shared/seo-route-paths';
+import {
+  isExactSeoPath,
+  isLocalizedAuthCallbackRoute
+} from '../src/shared/seo-route-paths';
+import {
+  buildOAuthCallbackErrorSearch,
+  hasOAuthErrorParams,
+  RECOVERY_QUERY_PARAM,
+  stripTransientSearchParams,
+  TRANSIENT_NON_INDEXABLE_QUERY_PARAMS
+} from '../src/shared/url-hygiene';
 import { getSeedanceVideoModels } from '../src/shared/seedance-video-models';
 import {
   canonicalizePromptLibraryLabel,
@@ -928,7 +938,11 @@ function shouldNoindexTrackingUrl(request: Request): boolean {
   }
 
   for (const key of url.searchParams.keys()) {
-    if (TRACKING_SEARCH_PARAMS.has(key) || key.startsWith('utm_')) {
+    if (
+      TRACKING_SEARCH_PARAMS.has(key) ||
+      TRANSIENT_NON_INDEXABLE_QUERY_PARAMS.has(key) ||
+      key.startsWith('utm_')
+    ) {
       return true;
     }
   }
@@ -1446,9 +1460,123 @@ function normalizePath(pathname: string): string {
   return pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
 }
 
+const LIVE_BOOT_RECOVERY_SAME_ORIGIN_MAX_AGE_MS = 15 * 60 * 1000;
+const LIVE_BOOT_RECOVERY_FALLBACK_MAX_AGE_MS = 2 * 60 * 1000;
+
 function withQuery(pathname: string, searchParams: URLSearchParams): string {
-  const query = searchParams.toString();
+  const { searchParams: cleaned } = stripTransientSearchParams(searchParams, {
+    stripOAuthErrors: false
+  });
+  const query = cleaned.toString();
   return query ? `${pathname}?${query}` : pathname;
+}
+
+function isPageNavigationCandidatePath(pathname: string): boolean {
+  return !(
+    pathname.startsWith('/api/') ||
+    /^\/v1(?:\/|$)/.test(pathname) ||
+    isStaticAssetPath(pathname) ||
+    pathname === '/sitemap.xml' ||
+    pathname === '/robots.txt' ||
+    pathname === '/healthz' ||
+    pathname === BOOT_WATCHDOG_PATH
+  );
+}
+
+function isSameOriginReferer(referer: string, origin: string): boolean {
+  if (!referer) return false;
+  try {
+    return new URL(referer).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+function isLiveBootRecoveryRequest(request: Request, url: URL): boolean {
+  if (isCrawlerRequest(request)) return false;
+  const rawTimestamp = url.searchParams.get(RECOVERY_QUERY_PARAM)?.trim() || '';
+  if (!/^\d{10,15}$/.test(rawTimestamp)) return false;
+  const timestamp = Number(rawTimestamp);
+  if (!Number.isFinite(timestamp)) return false;
+
+  const secFetchSite =
+    request.headers.get('sec-fetch-site')?.trim().toLowerCase() || '';
+  if (secFetchSite === 'cross-site') return false;
+
+  const ageMs = Math.abs(Date.now() - timestamp);
+  const sameOrigin =
+    secFetchSite === 'same-origin' ||
+    isSameOriginReferer(request.headers.get('referer') || '', url.origin);
+  if (sameOrigin) {
+    return ageMs <= LIVE_BOOT_RECOVERY_SAME_ORIGIN_MAX_AGE_MS;
+  }
+  return ageMs <= LIVE_BOOT_RECOVERY_FALLBACK_MAX_AGE_MS;
+}
+
+function resolveRequestLocale(request: Request, pathname: string): string {
+  if (pathname === '/zh-CN' || pathname.startsWith('/zh-CN/')) return 'zh-CN';
+  if (pathname === '/en-US' || pathname.startsWith('/en-US/')) return 'en-US';
+  return (
+    detectLocaleFromCookie(request.headers.get('cookie')) ||
+    detectLocaleFromAcceptLanguage(request.headers.get('accept-language'))
+  );
+}
+
+function getOAuthErrorCallbackRedirectTarget(
+  request: Request,
+  url: URL
+): string | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  const pathname = normalizePath(url.pathname);
+  if (
+    !isPageNavigationCandidatePath(pathname) ||
+    isLocalizedAuthCallbackRoute(pathname)
+  ) {
+    return null;
+  }
+  if (!hasOAuthErrorParams(url.searchParams)) return null;
+  const locale = resolveRequestLocale(request, pathname);
+  return `/${locale}/auth/callback${buildOAuthCallbackErrorSearch(url.searchParams)}`;
+}
+
+function getStaleRecoveryRedirectTarget(
+  request: Request,
+  url: URL
+): string | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  const pathname = normalizePath(url.pathname);
+  if (
+    !isPageNavigationCandidatePath(pathname) ||
+    !url.searchParams.has(RECOVERY_QUERY_PARAM)
+  ) {
+    return null;
+  }
+  if (isLiveBootRecoveryRequest(request, url)) return null;
+  const { searchParams: cleaned } = stripTransientSearchParams(
+    url.searchParams,
+    { stripOAuthErrors: false }
+  );
+  const query = cleaned.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
+
+function redirectWithHeaders(
+  request: Request,
+  targetPath: string,
+  status: number,
+  extraHeaders: Record<string, string>
+): Response {
+  const url = new URL(request.url);
+  const targetUrl = new URL(targetPath, url);
+  url.pathname = targetUrl.pathname;
+  url.search = targetUrl.search;
+  return new Response(null, {
+    status,
+    headers: {
+      Location: url.toString(),
+      ...extraHeaders
+    }
+  });
 }
 
 function withAcquisitionQuery(
@@ -2837,6 +2965,7 @@ async function fetchPromptLibraryIndex(
   const hasContentQuery = [...url.searchParams.keys()].some(
     (key) =>
       !key.startsWith('utm_') &&
+      !TRANSIENT_NON_INDEXABLE_QUERY_PARAMS.has(key) &&
       !['gclid', 'fbclid', 'msclkid', 'ref'].includes(key)
   );
   let bootstrap: Record<string, unknown> | null = null;
@@ -4299,6 +4428,17 @@ async function handleRequest(
     return Response.redirect(url.toString(), 308);
   }
 
+  const oauthErrorCallbackRedirectTarget = getOAuthErrorCallbackRedirectTarget(
+    request,
+    url
+  );
+  if (oauthErrorCallbackRedirectTarget) {
+    return redirectWithHeaders(request, oauthErrorCallbackRedirectTarget, 302, {
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow'
+    });
+  }
+
   const createBoardsRedirectTarget = getCreateBoardsRedirectTarget(url);
   if (createBoardsRedirectTarget)
     return redirectTo(request, createBoardsRedirectTarget);
@@ -4354,9 +4494,15 @@ async function handleRequest(
       pathname === '/tools/comfyui-workflow-checker' ||
       pathname === '/prompts' ||
       pathname === '/zh-CN/prompts';
+    const { searchParams: cleanRedirectParams } = stripTransientSearchParams(
+      url.searchParams
+    );
+    const cleanRedirectSearch = cleanRedirectParams.toString();
     return redirectTo(
       request,
-      preserveQuery ? `${targetPath}${url.search}` : targetPath
+      preserveQuery && cleanRedirectSearch
+        ? `${targetPath}?${cleanRedirectSearch}`
+        : targetPath
     );
   }
 
@@ -4370,10 +4516,26 @@ async function handleRequest(
     const locale =
       detectLocaleFromCookie(request.headers.get('cookie')) ||
       detectLocaleFromAcceptLanguage(request.headers.get('accept-language'));
+    const { searchParams: cleanDetailParams } = stripTransientSearchParams(
+      url.searchParams
+    );
+    const cleanDetailSearch = cleanDetailParams.toString();
     return redirectTo(
       request,
-      promptDetailRedirect.replace(/\{locale\}/g, locale) + url.search
+      promptDetailRedirect.replace(/\{locale\}/g, locale) +
+        (cleanDetailSearch ? `?${cleanDetailSearch}` : '')
     );
+  }
+
+  const staleRecoveryRedirectTarget = getStaleRecoveryRedirectTarget(
+    request,
+    url
+  );
+  if (staleRecoveryRedirectTarget) {
+    return redirectWithHeaders(request, staleRecoveryRedirectTarget, 301, {
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, follow'
+    });
   }
 
   if (pathname === '/healthz') {
@@ -4612,6 +4774,8 @@ function getRequestRouteLabel(request: Request, env: Env): string {
     return 'redirect:http-to-https';
   if (canonicalHost && url.hostname === `www.${canonicalHost}`)
     return 'redirect:www';
+  if (getOAuthErrorCallbackRedirectTarget(request, url))
+    return 'redirect:oauth-error-callback';
   if (getCreateBoardsRedirectTarget(url)) return 'redirect:create-boards';
   if (getLegacyCreatorRouteRedirectTarget(url))
     return 'redirect:legacy-creator-route';
@@ -4625,6 +4789,8 @@ function getRequestRouteLabel(request: Request, env: Env): string {
   if (EXACT_REDIRECTS.has(pathname)) return `redirect:${pathname}`;
   if (getLocalePromptIdRedirect(pathname)) return 'redirect:prompt-id';
   if (getPromptDetailRedirect(pathname)) return 'redirect:prompt-detail';
+  if (getStaleRecoveryRedirectTarget(request, url))
+    return 'redirect:strip-recovery-param';
   if (pathname === '/healthz') return 'healthz';
   if (pathname === '/__smoke/kitesurf') return 'worker-smoke:kitesurf';
   if (isMoodboardAppShellPath(pathname)) return 'worker-noindex-shell';

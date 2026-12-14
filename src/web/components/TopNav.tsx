@@ -46,6 +46,9 @@ const ENGLISH_SEO_PATHS = new Set([
   '/text-to-image-prompts',
   '/marketing-creative-prompts',
   '/poster-design-prompts',
+  '/gta-vi-cover-prompts',
+  '/gta-6-cover-girls-prompts',
+  '/gta-6-art-style-prompts',
   '/brand-identity-prompts',
   '/3d-figurine-prompts',
   '/clay-aesthetic-prompts'

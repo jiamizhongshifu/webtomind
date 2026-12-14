@@ -4,6 +4,7 @@ import {
   initializeAnalyticsPageView,
   loadGoogleAnalytics,
   normalizeAnalyticsPageLocation,
+  normalizeAnalyticsPagePath,
   normalizeEventParams,
   resetAnalyticsQueueForTest,
   setAnalyticsCollectionEnabled,
@@ -81,6 +82,26 @@ describe('analytics event normalization', () => {
     ).toBe(
       'https://webtomind.com/zh-CN/prompts?utm_source=google&utm_campaign=portraits'
     );
+    expect(
+      normalizeAnalyticsPageLocation(
+        'https://webtomind.com/zh-CN/prompts?error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired'
+      )
+    ).toBe('https://webtomind.com/zh-CN/prompts');
+    expect(
+      normalizeAnalyticsPageLocation(
+        'https://webtomind.com/en-US/prompts?_wtm_recovery=1770000000000&utm_source=google'
+      )
+    ).toBe('https://webtomind.com/en-US/prompts?utm_source=google');
+    expect(
+      normalizeAnalyticsPagePath(
+        '/en-US/prompts?_wtm_recovery=1770000000000#section'
+      )
+    ).toBe('/en-US/prompts');
+    expect(
+      normalizeAnalyticsPagePath(
+        '/zh-CN/prompts?error=invalid_request&error_code=bad_oauth_state'
+      )
+    ).toBe('/zh-CN/prompts');
   });
 
   it('ignores only trusted auth and payment workflow referrers', () => {

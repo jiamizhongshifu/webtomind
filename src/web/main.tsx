@@ -76,9 +76,28 @@ import { hasImageCreateRouteIntent } from './lib/create-route-intent';
 import { CREATE_WORKSPACE_FEATURE_FLAGS } from '@/shared/create-workspace-v2';
 import { canonicalizeCreatorPathname } from '@/shared/creator-route-paths';
 import { installStaleAssetRecovery } from './lib/stale-asset-recovery';
+import { stripTransientSearchParams } from '@/shared/url-hygiene';
+
+function stripBootRecoveryParamFromLocation(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    const { searchParams, changed } = stripTransientSearchParams(
+      url.searchParams,
+      { stripOAuthErrors: false }
+    );
+    if (!changed) return;
+    const query = searchParams.toString();
+    const nextUrl = `${url.pathname}${query ? `?${query}` : ''}${url.hash}`;
+    window.history.replaceState(window.history.state, '', nextUrl);
+  } catch {
+    // Non-fatal: analytics and canonical normalization still strip _wtm_recovery.
+  }
+}
 
 // 首触获客快照必须在首次落地 URL 上捕获（先于任何 SPA 跳转），
 // 之后 sessionStorage 已存在时不会被覆盖。
+stripBootRecoveryParamFromLocation();
 captureFirstTouchAcquisition();
 captureSeoContentCtaAttribution();
 

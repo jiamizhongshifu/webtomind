@@ -208,6 +208,9 @@ describe('sitemap URL policy', () => {
     expect(paths).toContain('/en-US/tools/comfyui-workflow-checker');
     expect(paths).toContain('/zh-CN/tools/pindou-pattern-maker');
     expect(paths).toContain('/en-US/tools/pindou-pattern-maker');
+    expect(paths).toContain('/zh-CN/blog/pindou-brand-color-code-conversion');
+    expect(paths).toContain('/en-US/blog/pindou-brand-color-code-conversion');
+    expect(paths).toContain('/gta-6-art-style-prompts');
     expect(paths).not.toContain('/zh-CN/links');
     expect(paths).not.toContain('/en-US/links');
     expect(paths).not.toContain('/privacy');

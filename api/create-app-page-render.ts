@@ -1,4 +1,5 @@
 import { replaceSeoTag } from './seo-render-utils.js';
+import { AICZ_DEEP_LINKS } from '../src/shared/aicz-links.js';
 import { renderPindouSeoBody } from './seo-page-render.js';
 import {
   getLocalizedCreateAppContent,
@@ -248,11 +249,20 @@ function renderSeoBody(seo: CreateAppSeoConfig): string {
         <ol>${steps}</ol>
       </section>
       <section>
-        <h2>${isEnglish ? 'Related search intent' : '相关搜索意图'}</h2>
+        <h2>${isEnglish ? 'Popular topics & use cases' : '常见使用场景与关键词'}</h2>
         <p>${keywords}</p>
       </section>
       ${faq ? `<section><h2>${isEnglish ? 'Common questions' : '常见问题'}</h2>${faq}</section>` : ''}
       ${relatedTools ? `<section><h2>${isEnglish ? 'Related tools' : '相关工具'}</h2>${relatedTools}</section>` : ''}
+      <section>
+        <h2>${isEnglish ? 'AI membership resources' : 'AI 会员与代充资源'}</h2>
+        <ul>${AICZ_DEEP_LINKS.map(
+          (item) =>
+            `<li><a href="${escapeHtml(item.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+              isEnglish ? item.label.en : item.label.zh
+            )}</a></li>`
+        ).join('')}</ul>
+      </section>
     </article>
   </main>`;
 }

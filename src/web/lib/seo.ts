@@ -1,3 +1,5 @@
+import { cleanCanonicalUrl } from '@/shared/url-hygiene';
+
 export interface SeoConfig {
   title: string;
   description?: string;
@@ -83,6 +85,15 @@ function removeOrRestoreMeta(
   meta.setAttribute('content', previous);
 }
 
+function getCleanCurrentCanonicalUrl(): string {
+  try {
+    const url = new URL(window.location.href);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return window.location.href.split(/[?#]/, 1)[0];
+  }
+}
+
 export function applySeo(config: SeoConfig): () => void {
   const snapshot: HeadSnapshot = {
     title: document.title,
@@ -99,7 +110,9 @@ export function applySeo(config: SeoConfig): () => void {
   document.title = config.title;
 
   const description = config.description || '';
-  const canonical = config.canonical || window.location.href;
+  const canonical = config.canonical
+    ? cleanCanonicalUrl(config.canonical)
+    : getCleanCurrentCanonicalUrl();
   const robots = config.robots || 'index,follow';
   const ogType = config.ogType || 'website';
   const twitterCard = config.twitterCard || 'summary_large_image';

@@ -4792,9 +4792,65 @@
   margin-top: 22px;
 }
 
+.pindou-color-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 10px;
+}
+
 .pindou-color-chart h2 {
   font-size: 20px;
-  margin-bottom: 10px;
+  margin: 0;
+}
+
+.pindou-color-chart-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.pindou-color-chart-filter {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--product-border-default, var(--pindou-border, rgba(20, 20, 20, 0.16)));
+  border-radius: var(--radius-md, 10px);
+  background: var(--product-surface, #ffffff);
+  color: var(--product-text-primary, #141414);
+  font-size: 13px;
+}
+
+.pindou-color-chart-filter:focus-visible {
+  outline: 2px solid var(--brand-terracotta-500, #943c27);
+  outline-offset: 2px;
+}
+
+.pindou-color-chart-count {
+  flex-shrink: 0;
+  color: var(--product-text-secondary, #62625c);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dark .pindou-color-chart-filter {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #1f1f21;
+  color: #f5f5f7;
+}
+
+.dark .pindou-color-chart-count {
+  color: #aeaeb2;
+}
+
+.dark .pindou-color-chart thead th {
+  background: #18181a;
+  color: #f5f5f7;
 }
 
 .pindou-color-chart-scroll {

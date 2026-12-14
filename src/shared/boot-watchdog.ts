@@ -6,8 +6,36 @@
 export const BOOT_WATCHDOG_SOURCE = `/* WebToMind boot watchdog v1 */
 (function () {
   try {
+    // Strip the cache-busting recovery parameter as soon as the recovered HTML
+    // starts executing so neither analytics tags nor browser history keep it.
+    try {
+      var currentUrl = new URL(window.location.href);
+      if (currentUrl.searchParams.has('_wtm_recovery')) {
+        currentUrl.searchParams.delete('_wtm_recovery');
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(
+            window.history.state,
+            '',
+            currentUrl.pathname + currentUrl.search + currentUrl.hash
+          );
+        }
+      }
+    } catch (err) {}
+
     if (!document.getElementById('root')) return;
     if (window.__WEBTOMIND_APP_MOUNTED__) return;
+
+    // Never redirect search engine or social preview crawlers to _wtm_recovery
+    // URLs, otherwise crawlers can index transient recovery query strings.
+    var CRAWLER_UA_RE =
+      /(googlebot|google-inspectiontool|bingbot|bingpreview|slurp|duckduckbot|baiduspider|yandex|sogou|360spider|bytespider|gptbot|claudebot|applebot|adsbot|mediapartners|facebookexternalhit|facebot|twitterbot|linkedinbot|crawler|spider)/i;
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.userAgent === 'string' &&
+      CRAWLER_UA_RE.test(navigator.userAgent)
+    ) {
+      return;
+    }
 
     var STORAGE_KEY = 'webtomind:boot-watchdog-v1';
     var COOLDOWN_MS = 30000;

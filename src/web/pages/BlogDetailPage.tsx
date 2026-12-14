@@ -60,6 +60,7 @@ export function BlogDetailPage() {
   );
   const [isRemoteLoaded, setIsRemoteLoaded] = useState(Boolean(bootstrapPost));
   const [contentExpanded, setContentExpanded] = useState(false);
+  const [chartQuery, setChartQuery] = useState('');
 
   const localPost = useMemo(
     () => BLOG_POSTS.find((post) => post.slug === slug),
@@ -250,45 +251,84 @@ export function BlogDetailPage() {
             </button>
           ) : null}
 
-          {post.colorChart && (
-            <div className="pindou-color-chart">
-              <h2>
-                {isZh
-                  ? '色号对照表（291 色）'
-                  : 'Color code chart (291 colors)'}
-              </h2>
-              <div className="pindou-color-chart-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{isZh ? '颜色' : 'Color'}</th>
-                      {post.colorChart.systems.map((system) => (
-                        <th key={system}>
-                          {PINDOU_CHART_SYSTEM_NAMES[system] || system}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {post.colorChart.rows.map((row) => (
-                      <tr key={row.hex}>
-                        <td>
-                          <span
-                            className="pindou-color-chart-swatch"
-                            style={{ backgroundColor: row.hex }}
-                          />
-                          {row.hex}
-                        </td>
-                        {row.codes.map((code, index) => (
-                          <td key={`${row.hex}-${index}`}>{code || '—'}</td>
+          {post.colorChart && (() => {
+            const normalizedQuery = chartQuery.trim().toLowerCase();
+            const filteredRows = normalizedQuery
+              ? post.colorChart.rows.filter(
+                  (row) =>
+                    row.hex.toLowerCase().includes(normalizedQuery) ||
+                    row.codes.some((code) =>
+                      code.toLowerCase().includes(normalizedQuery)
+                    )
+                )
+              : post.colorChart.rows;
+            return (
+              <div className="pindou-color-chart">
+                <div className="pindou-color-chart-head">
+                  <h2>
+                    {isZh
+                      ? `色号对照表（${post.colorChart.rows.length} 色）`
+                      : `Color code chart (${post.colorChart.rows.length} colors)`}
+                  </h2>
+                  <div className="pindou-color-chart-search">
+                    <label
+                      htmlFor="pindou-color-chart-filter"
+                      className="sr-only"
+                    >
+                      {isZh ? '搜索拼豆色号或 HEX' : 'Filter bead codes or HEX'}
+                    </label>
+                    <input
+                      id="pindou-color-chart-filter"
+                      type="search"
+                      className="pindou-color-chart-filter"
+                      value={chartQuery}
+                      onChange={(event) => setChartQuery(event.target.value)}
+                      placeholder={
+                        isZh
+                          ? '输入任意品牌色号或 HEX，如 H07 / B09 / F7 / 14'
+                          : 'Filter by code or HEX, e.g. H07 / B09 / F7 / 14'
+                      }
+                    />
+                    <span className="pindou-color-chart-count">
+                      {isZh
+                        ? `匹配 ${filteredRows.length} 色`
+                        : `${filteredRows.length} matches`}
+                    </span>
+                  </div>
+                </div>
+                <div className="pindou-color-chart-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{isZh ? '颜色' : 'Color'}</th>
+                        {post.colorChart.systems.map((system) => (
+                          <th key={system}>
+                            {PINDOU_CHART_SYSTEM_NAMES[system] || system}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {filteredRows.map((row) => (
+                        <tr key={row.hex}>
+                          <td>
+                            <span
+                              className="pindou-color-chart-swatch"
+                              style={{ backgroundColor: row.hex }}
+                            />
+                            {row.hex}
+                          </td>
+                          {row.codes.map((code, index) => (
+                            <td key={`${row.hex}-${index}`}>{code || '—'}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {post.ctaLinks.length > 0 && (
             <div className="marketing-article-cta-row">
