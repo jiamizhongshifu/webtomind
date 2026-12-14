@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  formatGoogleReportError,
   googleReportClient,
   ga4Rows,
   ga4Quality,
@@ -72,6 +73,6 @@ async function main() {
   }
 }
 main().catch((error) => {
-  console.error('[ga4-report]', error.code || error.message);
+  console.error('[ga4-report]', formatGoogleReportError(error));
   process.exitCode = 1;
 });
