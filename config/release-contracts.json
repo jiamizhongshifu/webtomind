@@ -176,5 +176,12 @@
       ]
     }
   ],
-  "retiredContracts": []
+  "retiredContracts": [
+    {
+      "id": "pricing.free-daily-image-policy",
+      "reason": "Product owner approved PR #23 requiring paid membership for image generation; replaced by pricing.free-daily-text-policy.",
+      "approvedBy": "product-owner",
+      "approvedAt": "2026-12-14"
+    }
+  ]
 }
