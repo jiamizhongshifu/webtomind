@@ -1509,7 +1509,7 @@ export function ImageCreatePage() {
   const handleImageCountChange = useCallback(
     (imageCount: number) => {
       if (imageCount >= 4 && !membership.isMember) {
-        openDeepPaywall('workflow', 'image_batch_count');
+        openDeepPaywall('workflow', 'image_generation');
         return;
       }
       routeImportUserEditVersionRef.current += 1;
@@ -3224,6 +3224,7 @@ export function ImageCreatePage() {
     trackingSource: createEntrySource,
     trackingEntryPath: createEntryPath,
     onCreditBlocked: openUpgradePrompt,
+    onMembershipRequired: () => openDeepPaywall('workflow', 'image_generation'),
     onGenerationSuccess: handleGenerationSuccess,
     onGenerationFailure: handleGenerationFailure
   });
@@ -3404,7 +3405,7 @@ export function ImageCreatePage() {
       return;
     }
     if (gateDecision === 'membership_required') {
-      openDeepPaywall('workflow', 'image_batch_count');
+      openDeepPaywall('workflow', 'image_generation');
       return;
     }
     if (gateDecision === 'insufficient_credits') {
@@ -3446,11 +3447,15 @@ export function ImageCreatePage() {
         clearSubmitted();
       }
     } catch (sessionError) {
-      setGenerationError(
-        sessionError instanceof Error
-          ? sessionError.message
-          : '创作会话创建失败'
-      );
+      if (sessionError instanceof Error && sessionError.message === 'PAID_MEMBERSHIP_REQUIRED') {
+        openDeepPaywall('workflow', 'image_generation');
+      } else {
+        setGenerationError(
+          sessionError instanceof Error
+            ? sessionError.message
+            : '创作会话创建失败'
+        );
+      }
     } finally {
       setPendingSessionSubmission(null);
     }
@@ -3627,6 +3632,21 @@ export function ImageCreatePage() {
 
   const handleSkillGenerate = useCallback(async () => {
     if (!SKILL_IMAGE_CREATION_ENABLED) return;
+    const gateDecision = getImageGenerateGateDecision({
+      hasApiAuth,
+      imageCount: settings.imageCount,
+      isMember: membership.isMember,
+      insufficientCredits: false
+    });
+    if (gateDecision === 'login_required') {
+      requestLogin('image_generate_gate');
+      return;
+    }
+    if (gateDecision === 'membership_required') {
+      openDeepPaywall('workflow', 'image_generation');
+      return;
+    }
+
     const prompt = (
       starterCasePreviewPrompt ??
       recipeConditionedPrompt ??
@@ -3752,6 +3772,10 @@ export function ImageCreatePage() {
     characterReferenceGroups,
     effectiveReferenceIds,
     ensureCreationSession,
+    hasApiAuth,
+    membership.isMember,
+    openDeepPaywall,
+    requestLogin,
     recipeConditionedPrompt,
     selectedCharacterIds,
     selectedReferenceIds,

@@ -4702,13 +4702,20 @@ async function consumeImageCredit(
     credit_breakdown?: Record<string, number>;
   };
   if (result?.success === false) {
-    const status = result.error === 'QUOTA_EXCEEDED' ? 429 : 402;
-    const message =
-      result.error === 'QUOTA_EXCEEDED'
-        ? '今日图片生成次数已达上限'
-        : result.error === 'INSUFFICIENT_MEDIA_CREDITS'
-          ? '媒体积分不足，请充值媒体积分后再试'
-          : '积分不足，请充值后再试';
+    let status = 402;
+    let message = '积分不足，请充值后再试';
+    
+    if (result.error === 'QUOTA_EXCEEDED') {
+      status = 429;
+      message = '今日图片生成次数已达上限';
+    } else if (result.error === 'PAID_MEMBERSHIP_REQUIRED') {
+      status = 403;
+      message = '生图功能仅限付费会员，请开通或续费会员后使用';
+    } else if (result.error === 'INSUFFICIENT_MEDIA_CREDITS') {
+      status = 402;
+      message = '媒体积分不足，请充值媒体积分后再试';
+    }
+
     return {
       ok: false,
       status,
@@ -4813,17 +4820,24 @@ async function consumeGptImage2DenoiseCredit(
     credit_breakdown?: Record<string, number>;
   };
   if (result?.success === false) {
-    const isInsufficientCredits =
-      result.error === 'INSUFFICIENT_CREDITS' ||
-      result.error === 'INSUFFICIENT_MEDIA_CREDITS';
+    let status = 402;
+    let message = '积分扣减失败，请稍后再试';
+    
+    if (result.error === 'INSUFFICIENT_CREDITS' || result.error === 'INSUFFICIENT_MEDIA_CREDITS') {
+      message = `可用积分不足，云端双参考降噪固定消耗 ${GPT_IMAGE_2_DENOISE_CREDIT_COST} 积分。`;
+    } else if (result.error === 'PAID_MEMBERSHIP_REQUIRED') {
+      status = 403;
+      message = '生图功能仅限付费会员，请开通或续费会员后使用';
+    } else {
+      status = 500;
+    }
+
     return {
       ok: false,
-      status: isInsufficientCredits ? 402 : 500,
+      status,
       body: {
         error: result.error || 'CREDIT_CONSUME_FAILED',
-        message: isInsufficientCredits
-          ? `可用积分不足，云端双参考降噪固定消耗 ${GPT_IMAGE_2_DENOISE_CREDIT_COST} 积分。`
-          : '积分扣减失败，请稍后再试',
+        message,
         details: result
       }
     };

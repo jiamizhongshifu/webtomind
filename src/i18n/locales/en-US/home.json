@@ -403,7 +403,7 @@
   },
   "cta": {
     "title": "Make AI Image Generation Controllable and Reproducible",
-    "description": "Sign up free — experience the Visual Prompt Studio\nUpload reference → AI reverse → pick visuals → generate. Every output stays revisitable, editable, regeneratable.",
+    "description": "Experience the Visual Prompt Studio\nUpload reference → AI reverse → pick visuals → upgrade to generate. Every output stays revisitable, editable, regeneratable.",
     "ctaAuth": "Browse Image Prompts",
     "ctaUnauth": "Browse Image Prompts",
     "workspace": "Open Workspace"

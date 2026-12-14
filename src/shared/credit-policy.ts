@@ -1,5 +1,5 @@
 export const FREE_DAILY_CREDITS = 100;
-export const FREE_DAILY_IMAGE_GENERATION_LIMIT = 1;
+export const FREE_DAILY_IMAGE_GENERATION_LIMIT = 0;
 export const REFERRAL_DAILY_IMAGE_CREDIT_SPEND_LIMIT = 100;
 
 export function getCreditProgressPercent(

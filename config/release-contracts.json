@@ -110,14 +110,14 @@
       ]
     },
     {
-      "id": "pricing.free-daily-image-policy",
-      "description": "The daily free grant can fund at least one base image generation.",
+      "id": "pricing.free-daily-text-policy",
+      "description": "The daily free grant can fund text and chat features.",
       "sourceChecks": [
         {
           "path": "src/shared/credit-policy.ts",
           "includes": [
             "FREE_DAILY_CREDITS = 100",
-            "FREE_DAILY_IMAGE_GENERATION_LIMIT = 1"
+            "FREE_DAILY_IMAGE_GENERATION_LIMIT = 0"
           ]
         },
         {

@@ -2290,8 +2290,8 @@ export const SEO_PRICING_CONTENT: SeoPricingContent = {
     {
       name: { zh: '免费版', en: 'Free' },
       summary: {
-        zh: '包含每日免费积分和基础图片生成能力，适合验证 prompt、参考图和工作流是否适合你的创作方式。',
-        en: 'Includes daily free credits and basic image generation so you can test prompts, references and workflows before upgrading.'
+        zh: '包含每日免费积分可用于文字和对话；注意生图功能仅限付费会员。',
+        en: 'Includes daily free credits for text and chat; note that image generation requires a paid membership.'
       }
     },
     {
@@ -2351,8 +2351,8 @@ export const SEO_PRICING_CONTENT: SeoPricingContent = {
         en: 'Can the Free plan try the workflows described on SEO pages?'
       },
       answer: {
-        zh: '可以先用免费额度验证 prompt、参考图和少量生成；高频生成、批量封面或团队复用更适合 Pro 或 Max。',
-        en: 'Yes. Use the free allowance to test prompts, references and small generations. High-frequency batches, cover series and team reuse fit Pro or Max better.'
+        zh: '不可以。生图及视觉工作流功能目前仅限付费会员使用；免费版积分仅可体验文字对话等功能。',
+        en: 'No. Image generation and visual workflows are exclusively for paid members; free credits only cover text and chat.'
       }
     }
   ]

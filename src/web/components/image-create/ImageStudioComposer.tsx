@@ -77,10 +77,7 @@ import { PromptReferenceThumbnail } from '../create-workspace/PromptReferenceThu
 import { PromptReferenceUploadSkeleton } from '../create-workspace/PromptReferenceUploadSkeleton';
 import { getClipboardImageFiles } from '../create-workspace/clipboardImagePaste';
 import { resizePromptTextarea } from '../create-workspace/resizePromptTextarea';
-import {
-  FREE_DAILY_CREDITS,
-  FREE_DAILY_IMAGE_GENERATION_LIMIT
-} from '@/shared/credit-policy';
+
 
 export type ImageStudioConditioningMode = 'none' | 'moodboard' | 'recipe';
 type StudioTool =
@@ -967,7 +964,7 @@ export function ImageStudioComposer({
                     }`}
                     onClick={() => {
                       if (memberOnly && !membershipLoading && !isMember) {
-                        onRequestMembership?.('image_batch_count');
+                        onRequestMembership?.('image_generation');
                         return;
                       }
                       onImageCountChange(count);
@@ -1350,8 +1347,7 @@ export function ImageStudioComposer({
       !error &&
       !statusText ? (
         <small className="is-guidance" role="note">
-          免费版每日 {FREE_DAILY_CREDITS} 积分 · 最多生成{' '}
-          {FREE_DAILY_IMAGE_GENERATION_LIMIT} 次
+          {isMember ? '支持中英双语，可按需生成' : '生图功能仅限付费会员'}
         </small>
       ) : null}
       {(error || (!uploading && statusText)) && (

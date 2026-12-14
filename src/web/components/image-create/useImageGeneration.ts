@@ -76,6 +76,7 @@ export interface UseImageGenerationParams {
   trackingSource?: string;
   trackingEntryPath?: string;
   onCreditBlocked?: (message: string) => void;
+  onMembershipRequired?: (message: string) => void;
   onGenerationSuccess?: (params: {
     result: VisualImageGenerationResult;
     request: VisualImageGenerationRequest;
@@ -367,6 +368,7 @@ export function useImageGeneration({
   trackingSource,
   trackingEntryPath,
   onCreditBlocked,
+  onMembershipRequired,
   onGenerationSuccess,
   onGenerationFailure
 }: UseImageGenerationParams): UseImageGenerationResult {
@@ -780,11 +782,12 @@ export function useImageGeneration({
             generateError instanceof VisualImageGenerationError
               ? Boolean(generationErrorDetails?.retryable)
               : false;
-          if (
-            generateError instanceof VisualImageGenerationError &&
-            (generateError.status === 402 || generateError.status === 429)
-          ) {
-            onCreditBlocked?.(message);
+          if (generateError instanceof VisualImageGenerationError) {
+            if (generateError.status === 403) {
+              onMembershipRequired?.(message);
+            } else if (generateError.status === 402 || generateError.status === 429) {
+              onCreditBlocked?.(message);
+            }
           }
           replaceGenerationQueue((current) =>
             current.map((item) =>
@@ -884,6 +887,7 @@ export function useImageGeneration({
     setError,
     setStatusText,
     onCreditBlocked,
+    onMembershipRequired,
     onGenerationFailure,
     onGenerationSuccess,
     t,
@@ -1249,11 +1253,12 @@ export function useImageGeneration({
           t('errors.generateFailed') as string,
           t
         );
-        if (
-          enqueueError instanceof VisualImageGenerationError &&
-          (enqueueError.status === 402 || enqueueError.status === 429)
-        ) {
-          onCreditBlocked?.(message);
+        if (enqueueError instanceof VisualImageGenerationError) {
+          if (enqueueError.status === 403) {
+            onMembershipRequired?.(message);
+          } else if (enqueueError.status === 402 || enqueueError.status === 429) {
+            onCreditBlocked?.(message);
+          }
         }
         replaceGenerationQueue((current) =>
           current.map((item) =>
@@ -1285,6 +1290,7 @@ export function useImageGeneration({
       isCurrentOwner,
       hydrateActiveServerTasks,
       onCreditBlocked,
+      onMembershipRequired,
       replaceGenerationQueue,
       runGenerationQueue,
       setError,

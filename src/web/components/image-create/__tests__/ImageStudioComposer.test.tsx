@@ -263,7 +263,7 @@ describe('ImageStudioComposer', () => {
 
     fireEvent.click(fourImages);
     expect(callbacks.onRequestMembership).toHaveBeenCalledWith(
-      'image_batch_count'
+      'image_generation'
     );
     expect(callbacks.onImageCountChange).not.toHaveBeenCalled();
     expect(
@@ -385,7 +385,7 @@ describe('ImageStudioComposer', () => {
       generate.querySelector('.creation-generate-button-estimate')
     ).toHaveTextContent('2 积分');
     expect(
-      screen.getByText('免费版每日 100 积分 · 最多生成 1 次')
+      screen.getByText('生图功能仅限付费会员')
     ).toBeVisible();
   });
 

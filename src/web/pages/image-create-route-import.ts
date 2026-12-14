@@ -176,7 +176,7 @@ export function getImageGenerateGateDecision(params: {
   insufficientCredits: boolean;
 }): ImageGenerateGateDecision {
   if (!params.hasApiAuth) return 'login_required';
-  if (params.imageCount >= 4 && !params.isMember) {
+  if (!params.isMember) {
     return 'membership_required';
   }
   if (params.insufficientCredits) return 'insufficient_credits';
