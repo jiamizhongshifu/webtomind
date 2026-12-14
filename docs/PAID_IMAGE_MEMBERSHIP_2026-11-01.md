@@ -1,6 +1,6 @@
 # Paid membership requirement for image generation
 
-The production database now rejects new image-generation charges and task
+The migration rejects new image-generation charges and task
 inserts unless the user has an active or canceled paid subscription whose
 period has started and has not ended. Canceling renewal does not end access
 before the already-paid period ends. Trialing, past-due, free, future and
@@ -12,7 +12,7 @@ Applied using the authenticated Supabase migration tool on 2026-11-01.
 The gate precedes the charge idempotency lookup. The existing task-insert
 trigger also rejects retry/waiver tasks for ineligible users.
 
-## Verification
+## Historical verification (2026-11-01)
 
 - Node 24.14.0 / pnpm 8.15.0: 15 PGlite policy tests passed.
 - Production HTTP acceptance at 2026-11-01 11:22:10 UTC: a temporary free
@@ -26,14 +26,9 @@ trigger also rejects retry/waiver tasks for ineligible users.
 - This is a database-only policy release. No frontend/Worker deployment or
   CI run was performed, and no browser UI change is claimed.
 
-## Known presentation limitation
+## Application contract
 
-The current Worker maps this new error to its generic insufficient-credit
-message. The response includes `PAID_MEMBERSHIP_REQUIRED` and the correct
-membership explanation in `details.message`. The database still blocks
-nonmembers regardless of their credit balance. A later presentation change
-should map the new code to the membership message and undergo normal web
-release and desktop/mobile verification.
-
-Registration-abuse findings contain customer information and are intentionally
-kept out of this public repository.
+Image session creation checks membership before inserting a session. Image
+generation returns HTTP 403 with `PAID_MEMBERSHIP_REQUIRED` for ineligible
+users. The studio opens the membership prompt for this error. Insufficient
+credits still return HTTP 402. Free daily credits remain available for chat.

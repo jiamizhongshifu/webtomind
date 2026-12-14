@@ -12,6 +12,19 @@ import {
 } from '../pricing-catalog';
 
 describe('shared pricing catalog', () => {
+  it('removes image access from stale free plans while keeping daily text credits', () => {
+    const free = CLIENT_FALLBACK_SUBSCRIPTION_PLANS[0];
+    expect(free.features.imageGeneration).toBe(false);
+    expect(normalizeSubscriptionPlan({
+      ...free,
+      features: { ...free.features, imageGeneration: true },
+      limits: { ...free.limits, dailyImageGeneration: 1 }
+    })).toMatchObject({
+      features: { imageGeneration: false },
+      limits: { dailyCredits: 100, dailyImageGeneration: 0 }
+    });
+  });
+
   it('keeps the existing Free, Pro and Max product contract', () => {
     expect(
       CLIENT_FALLBACK_SUBSCRIPTION_PLANS.map((plan) => ({

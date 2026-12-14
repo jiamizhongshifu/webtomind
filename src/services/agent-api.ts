@@ -1185,7 +1185,9 @@ function buildVisualImageGenerationError(
     {
       status,
       refundFailed: result.refundFailed,
-      errorDetails: result.errorDetails,
+      errorDetails: result.error === 'PAID_MEMBERSHIP_REQUIRED'
+        ? { ...result.errorDetails, code: result.error }
+        : result.errorDetails,
       activeTasks: Array.isArray(result.activeTasks)
         ? result.activeTasks
         : undefined
@@ -2049,6 +2051,13 @@ export async function enqueueGptImage2Denoise(data: {
     !result.taskId ||
     result.cost !== GPT_IMAGE_2_DENOISE_CREDIT_COST
   ) {
+    if (response.status === 403 && result.error === 'PAID_MEMBERSHIP_REQUIRED') {
+      throw buildVisualImageGenerationError(
+        { error: result.error, message: typeof result.message === 'string' ? result.message : undefined },
+        '生图功能仅限付费会员',
+        response.status
+      );
+    }
     const serverMessage =
       typeof result.message === 'string' ? result.message.trim() : '';
     throw new Error(

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { RatioOption } from '../create-workspace/RatioOption';
 import { ControlGlass } from '../create-workspace/ControlGlass';
 import { submitPromptOnEnter } from '../create-workspace/promptSubmit';
@@ -249,6 +250,7 @@ export function ImageStudioComposer({
   onSkillGenerate,
   skillGenerating = false
 }: ImageStudioComposerProps) {
+  const { t } = useTranslation('imageCreate');
   const prefersReducedMotion = useReducedMotion();
   const [openTool, setOpenTool] = useState<StudioTool | null>(null);
   const [pinnedTool, setPinnedTool] = useState<StudioTool | null>(null);
@@ -1343,11 +1345,13 @@ export function ImageStudioComposer({
       )}
       {!uploading &&
       !skillActive &&
-      firstCreationMode &&
+      (firstCreationMode || (!membershipLoading && !isMember)) &&
       !error &&
       !statusText ? (
         <small className="is-guidance" role="note">
-          {isMember ? '支持中英双语，可按需生成' : '生图功能仅限付费会员'}
+          {isMember
+            ? '支持中英双语，可按需生成'
+            : t('promptDetail.paidImageHint', { defaultValue: '生图功能仅限付费会员' })}
         </small>
       ) : null}
       {(error || (!uploading && statusText)) && (

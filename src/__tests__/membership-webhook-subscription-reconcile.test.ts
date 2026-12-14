@@ -206,7 +206,7 @@ describe('Stripe subscription synchronization', () => {
         subscription_credits_max: 0,
         daily_credits: 100,
         daily_credits_max: 100,
-        daily_image_gen_max: 1
+        daily_image_gen_max: 0
       })
     );
     expect(mock.creditUpdateEq).toHaveBeenCalledWith('user_id', 'user-1');

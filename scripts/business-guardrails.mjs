@@ -272,12 +272,10 @@ if (/const\s+fallbackPackages\s*[:=]/.test(rechargePage)) {
   });
 }
 
-if (freeDailyImageLimit > Math.floor(freeDailyCredits / baseImageCost)) {
+if (freeDailyImageLimit !== 0) {
   blockers.push({
     class: 'free_quota_mismatch',
-    detail: `free daily image limit ${freeDailyImageLimit} exceeds the ${Math.floor(
-      freeDailyCredits / baseImageCost
-    )} base generations covered by ${freeDailyCredits} daily credits`
+    detail: 'Image generation requires a paid membership. Set FREE_DAILY_IMAGE_GENERATION_LIMIT to 0.'
   });
 }
 

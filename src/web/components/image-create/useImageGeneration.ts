@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isImageMembershipError } from './imageMembershipError';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
@@ -594,6 +595,18 @@ export function useImageGeneration({
     [t]
   );
 
+  const notifyAccessError = useCallback(
+    (error: unknown, message: string) => {
+      if (!(error instanceof VisualImageGenerationError)) return;
+      if (isImageMembershipError(error)) {
+        onMembershipRequired?.(message);
+      } else if (error.status === 402 || error.status === 429) {
+        onCreditBlocked?.(message);
+      }
+    },
+    [onCreditBlocked, onMembershipRequired]
+  );
+
   const runGenerationQueue = useCallback(async () => {
     if (!ownerId || !isCurrentOwner() || queueWorkerRunningRef.current) return;
 
@@ -782,13 +795,7 @@ export function useImageGeneration({
             generateError instanceof VisualImageGenerationError
               ? Boolean(generationErrorDetails?.retryable)
               : false;
-          if (generateError instanceof VisualImageGenerationError) {
-            if (generateError.status === 403) {
-              onMembershipRequired?.(message);
-            } else if (generateError.status === 402 || generateError.status === 429) {
-              onCreditBlocked?.(message);
-            }
-          }
+          notifyAccessError(generateError, message);
           replaceGenerationQueue((current) =>
             current.map((item) =>
               item.id === activeTask.id
@@ -886,8 +893,7 @@ export function useImageGeneration({
     replaceGenerationQueue,
     setError,
     setStatusText,
-    onCreditBlocked,
-    onMembershipRequired,
+    notifyAccessError,
     onGenerationFailure,
     onGenerationSuccess,
     t,
@@ -1253,13 +1259,7 @@ export function useImageGeneration({
           t('errors.generateFailed') as string,
           t
         );
-        if (enqueueError instanceof VisualImageGenerationError) {
-          if (enqueueError.status === 403) {
-            onMembershipRequired?.(message);
-          } else if (enqueueError.status === 402 || enqueueError.status === 429) {
-            onCreditBlocked?.(message);
-          }
-        }
+        notifyAccessError(enqueueError, message);
         replaceGenerationQueue((current) =>
           current.map((item) =>
             optimisticIds.has(item.id) && item.clientSubmissionPending
@@ -1289,8 +1289,7 @@ export function useImageGeneration({
       ownerId,
       isCurrentOwner,
       hydrateActiveServerTasks,
-      onCreditBlocked,
-      onMembershipRequired,
+      notifyAccessError,
       replaceGenerationQueue,
       runGenerationQueue,
       setError,
@@ -1670,6 +1669,7 @@ export function useImageGeneration({
               t('errors.retryNotAllowed') as string,
               t
             );
+            notifyAccessError(retryError, message);
             replaceGenerationQueue((current) =>
               current.map((item) =>
                 item.id === id
@@ -1727,6 +1727,7 @@ export function useImageGeneration({
     },
     [
       isCurrentOwner,
+      notifyAccessError,
       replaceGenerationQueue,
       runGenerationQueue,
       setError,
@@ -1824,6 +1825,7 @@ export function useImageGeneration({
             t('errors.retryNotAllowed') as string,
             t
           );
+          notifyAccessError(retryError, message);
           replaceGenerationQueue((current) => {
             const hasExisting = current.some(
               (item) =>
@@ -1863,6 +1865,7 @@ export function useImageGeneration({
     },
     [
       isCurrentOwner,
+      notifyAccessError,
       replaceGenerationQueue,
       runGenerationQueue,
       setError,

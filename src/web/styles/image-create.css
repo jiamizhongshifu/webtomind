@@ -20604,7 +20604,7 @@ button.create-gallery-sentinel:disabled {
 
 .deep-feature-paywall-footnote {
   margin-top: 12px !important;
-  color: rgba(36, 28, 24, 0.46) !important;
+  color: var(--product-text-secondary) !important;
   font-size: 12px !important;
   line-height: 1.45 !important;
 }
@@ -21255,6 +21255,28 @@ button.create-gallery-sentinel:disabled {
   background: var(--create-dark-surface);
   color: var(--product-text-primary);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.2);
+}
+
+.dark .deep-feature-paywall-modal {
+  background: var(--create-dark-surface-solid);
+}
+
+.dark .deep-feature-paywall-copy h2,
+.dark .deep-feature-paywall-copy li,
+.dark .deep-feature-paywall-close,
+.dark .deep-feature-paywall-badge {
+  color: var(--product-text-primary);
+}
+
+.dark .deep-feature-paywall-copy li,
+.dark .deep-feature-paywall-close {
+  background: var(--create-dark-subtle);
+  border-color: var(--create-dark-border);
+}
+
+.dark .deep-feature-paywall-copy > small,
+.dark .deep-feature-paywall-copy p {
+  color: var(--product-text-secondary);
 }
 
 .dark .create-onboarding-close {

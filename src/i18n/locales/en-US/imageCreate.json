@@ -753,7 +753,7 @@
     "large2kCost": "2K large",
     "fourKCost": "4K image",
     "related": "Related prompts",
-    "freeFirstImageHint": "Image generation is exclusively for paid members, upgrade to unlock"
+    "paidImageHint": "Image generation requires a paid membership"
   },
   "upload": {
     "button": "Photo Clone",

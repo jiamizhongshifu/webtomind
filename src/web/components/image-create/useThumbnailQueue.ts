@@ -1,3 +1,4 @@
+import { isImageMembershipError } from './imageMembershipError';
 /**
  * 个人素材"AI 缩略图"批量生成队列。
  *
@@ -229,6 +230,8 @@ export interface ThumbnailQueueStats {
 }
 
 export interface UseThumbnailQueueParams {
+  isMember: boolean;
+  onMembershipRequired: () => void;
   /** 用户素材(已转成 ImagePromptAsset 视图)— 派生 pending + worker 内查素材用 */
   userAssetsAsPromptAssets: ImagePromptAsset[];
   /** 写回缩略图更新后的素材 */
@@ -251,6 +254,8 @@ export interface UseThumbnailQueueResult {
 }
 
 export function useThumbnailQueue({
+  isMember,
+  onMembershipRequired,
   userAssetsAsPromptAssets,
   setUserAssets,
   promptLocale,
@@ -428,6 +433,13 @@ export function useThumbnailQueue({
               ? caught.message
               : (t('mine.regenerateFailed') as string);
           commitQueueStatus(nextId, 'failed', message);
+          if (isImageMembershipError(caught)) {
+            for (const [id, entry] of Object.entries(batchStatusRef.current)) {
+              if (entry.status === 'queued') commitQueueStatus(id, 'failed', message);
+            }
+            onMembershipRequired();
+            break;
+          }
         }
       }
     } finally {
@@ -435,7 +447,7 @@ export function useThumbnailQueue({
       setBatchRunning(false);
       batchCancelRef.current = false;
     }
-  }, [commitQueueStatus, regenerateThumbnailCore, t]);
+  }, [commitQueueStatus, onMembershipRequired, regenerateThumbnailCore, t]);
 
   /**
    * 入队接口 — 单点 / 批量 / 重试全部走这里。
@@ -444,6 +456,10 @@ export function useThumbnailQueue({
    */
   const enqueueRegenerate = useCallback(
     (ids: string[]) => {
+      if (!isMember) {
+        onMembershipRequired();
+        return;
+      }
       let added = 0;
       const nextMap = { ...batchStatusRef.current };
       for (const id of ids) {
@@ -457,7 +473,7 @@ export function useThumbnailQueue({
       setBatchQueue({ ...nextMap });
       void startWorker();
     },
-    [startWorker]
+    [isMember, onMembershipRequired, startWorker]
   );
 
   const handleBatchRegenerate = useCallback(() => {

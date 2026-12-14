@@ -125,7 +125,7 @@ export default async function handler(request: Request) {
           monthlyCredits: FREE_DAILY_CREDITS,
           features: {
             aiModels: ['gemini-flash'],
-            imageGeneration: true
+            imageGeneration: false
           },
           limits: {
             maxMaterials: 100,

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultImagePromptSettings } from '../../../data/image-prompt-core';
+import { VisualImageGenerationError } from '@/services/agent-api';
 import { useImageGeneration } from '../useImageGeneration';
 
 const agentApiMocks = vi.hoisted(() => ({
@@ -605,6 +606,31 @@ describe('useImageGeneration', () => {
     setStatusText: vi.fn(),
     onGenerationSuccess: vi.fn()
   });
+  it.each([
+    [403, 'PAID_MEMBERSHIP_REQUIRED', 1, 0],
+    [403, 'FORBIDDEN', 0, 0],
+    [402, 'INSUFFICIENT_CREDITS', 0, 1],
+    [429, 'QUOTA_EXCEEDED', 0, 1]
+  ] as const)('routes %i %s to the appropriate prompt', async (status, code, membership, credits) => {
+    agentApiMocks.enqueueVisualImageTask.mockRejectedValueOnce(
+      new VisualImageGenerationError('Server explanation', { status, errorDetails: { code } })
+    );
+    const params = {
+      ...scopedParams(),
+      isAuthenticated: true,
+      userId: 'user-a',
+      onMembershipRequired: vi.fn(),
+      onCreditBlocked: vi.fn()
+    };
+    const { result, unmount } = renderHook(() => useImageGeneration(params));
+    await act(async () => {
+      expect(await result.current.handleGenerate()).toBe(false);
+    });
+    expect(params.onMembershipRequired).toHaveBeenCalledTimes(membership);
+    expect(params.onCreditBlocked).toHaveBeenCalledTimes(credits);
+    unmount();
+  });
+
   it('reports that a failed enqueue must keep the prompt', async () => {
     agentApiMocks.enqueueVisualImageTask.mockRejectedValueOnce(
       new Error('offline')

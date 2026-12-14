@@ -648,7 +648,7 @@ export function getPlanComparisonRows(
               ? '完整工作流 + 高频迭代'
               : plan.name === 'pro'
                 ? '完整创作工作流'
-                : '基础图像创作'
+                : '浏览案例与编辑提示词'
         })
     },
     {
@@ -1699,7 +1699,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
           defaultValue: `视频按模型、时长和分辨率透明计费，Mini 5 秒 480P 为 ${VIDEO_PLAN_MARKETING_COSTS.mini5s480p} 积分`
         }),
         t('membership.feature_freeDailyCredits', {
-          defaultValue: '图像与视频统一使用套餐积分，失败任务自动退回'
+          defaultValue: '文字对话积分每日刷新'
         }),
         t('membership.feature_freeBasicCases', {
           defaultValue: '公开 Prompt 案例一键带回创作台'
@@ -1770,7 +1770,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
       }),
       answer: t('membership.faqCreditsAnswer', {
         defaultValue:
-          '积分用于图像与视频生成、图片编辑和提示词提取。实际消耗根据生成参数计算，失败任务自动退回。'
+          '生图仅限有效付费会员，单独充值积分无法解锁。积分用于图像与视频生成、图片编辑和提示词提取。实际消耗根据生成参数计算，失败任务自动退回。'
       })
     },
     {
@@ -1841,7 +1841,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
 
   const planTagline: Record<SubscriptionPlan['name'], string> = {
     free: t('membership.planFreeTagline', {
-      defaultValue: '适合轻量体验图像创作。'
+      defaultValue: '浏览灵感案例，试用提示词工作台。'
     }),
     pro: t('membership.planProTagline', {
       defaultValue: '适合稳定图像交付与持续短视频创作的个人创作者。'
@@ -1859,7 +1859,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
         defaultValue: '每日刷新'
       }),
       description: t('membership.planCreditDescriptionFree', {
-        defaultValue: '用于体验从灵感案例到首次生成的基础创作闭环。'
+        defaultValue: '每日积分可用于文字对话。生图仅限付费会员。'
       })
     },
     pro: {

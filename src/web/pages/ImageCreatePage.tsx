@@ -1496,6 +1496,11 @@ export function ImageCreatePage() {
     []
   );
 
+  const requestImageMembership = useCallback(
+    () => openDeepPaywall('workflow', 'image_generation'),
+    [openDeepPaywall]
+  );
+
   const openCharacterPickerWithPaywall = useCallback(() => {
     if (membership.loading || membership.isMember) {
       setCharacterPickerOpen(true);
@@ -2147,6 +2152,8 @@ export function ImageCreatePage() {
    * 状态机、worker、缩略图风格表全部内聚到 useThumbnailQueue。
    */
   const queue = useThumbnailQueue({
+    isMember: membership.isMember,
+    onMembershipRequired: requestImageMembership,
     userAssetsAsPromptAssets,
     setUserAssets,
     promptLocale,
@@ -2808,7 +2815,7 @@ export function ImageCreatePage() {
     estimatedCost,
     unitCost,
     imageCount: estimatedImageCount,
-    insufficientCredits,
+    insufficientCredits: balanceTooLow,
     creditsBalance,
     creditsBalanceLoaded,
     creditShortfall
@@ -2826,9 +2833,11 @@ export function ImageCreatePage() {
           : 'none'
   });
 
+  const insufficientCredits = membership.isMember && balanceTooLow;
   const showLowBalanceTopUp = useMemo(
     () =>
       hasApiAuth &&
+      membership.isMember &&
       creditsBalanceLoaded &&
       creditsBalance !== null &&
       estimatedCost > 0 &&
@@ -2839,6 +2848,7 @@ export function ImageCreatePage() {
       creditsBalanceLoaded,
       estimatedCost,
       hasApiAuth,
+      membership.isMember,
       insufficientCredits
     ]
   );
@@ -3224,7 +3234,7 @@ export function ImageCreatePage() {
     trackingSource: createEntrySource,
     trackingEntryPath: createEntryPath,
     onCreditBlocked: openUpgradePrompt,
-    onMembershipRequired: () => openDeepPaywall('workflow', 'image_generation'),
+    onMembershipRequired: requestImageMembership,
     onGenerationSuccess: handleGenerationSuccess,
     onGenerationFailure: handleGenerationFailure
   });
@@ -3361,16 +3371,18 @@ export function ImageCreatePage() {
       );
       return;
     }
+    const gateDecision = getImageGenerateGateDecision({
+      hasApiAuth,
+      imageCount: settings.imageCount,
+      isMember: membership.isMember,
+      insufficientCredits
+    });
     trackImageGenerationEvent('generate_click', {
       cta_source: createEntrySource,
       source_origin: createEntrySourceOrigin,
       entry_path: createEntryPath,
       authenticated: hasApiAuth,
-      blocked_reason: !hasApiAuth
-        ? 'login_required'
-        : insufficientCredits
-          ? 'insufficient_credits'
-          : undefined,
+      blocked_reason: gateDecision === 'ready' ? undefined : gateDecision,
       model: settings.model,
       prompt_mode: 'custom',
       image_size: settings.imageSize,
@@ -3394,12 +3406,6 @@ export function ImageCreatePage() {
       referenceHintShownRef.current = true;
       setTeachingHint('reference');
     }
-    const gateDecision = getImageGenerateGateDecision({
-      hasApiAuth,
-      imageCount: settings.imageCount,
-      isMember: membership.isMember,
-      insufficientCredits
-    });
     if (gateDecision === 'login_required') {
       requestLogin('image_generate_gate');
       return;
@@ -3660,10 +3666,10 @@ export function ImageCreatePage() {
     const abort = new AbortController();
     skillAbortRef.current = abort;
     // 与普通对话一致：先创建/复用图像创作会话，出图任务挂到该 session。
-    const sessionId = await ensureCreationSession().catch(() => undefined);
     let skillGenerationIds: string[] = [];
     let skillTaskId: string | undefined;
     try {
+      const sessionId = await ensureCreationSession();
       const res = await fetch(`${getApiBaseUrl()}/api/agent/skill-image-chat`, {
         method: 'POST',
         headers: {
@@ -3706,6 +3712,10 @@ export function ImageCreatePage() {
         const body = (await res.json().catch(() => null)) as {
           error?: string;
         } | null;
+        if (res.status === 403 && body?.error === 'PAID_MEMBERSHIP_REQUIRED') {
+          openDeepPaywall('workflow', 'image_generation');
+          return;
+        }
         setError(body?.error || `请求失败（HTTP ${res.status}）`);
         return;
       }
@@ -3760,7 +3770,9 @@ export function ImageCreatePage() {
         }
       }
     } catch (error) {
-      if (!abort.signal.aborted) {
+      if (error instanceof Error && error.message === 'PAID_MEMBERSHIP_REQUIRED') {
+        openDeepPaywall('workflow', 'image_generation');
+      } else if (!abort.signal.aborted) {
         setError(error instanceof Error ? error.message : String(error));
       }
     } finally {

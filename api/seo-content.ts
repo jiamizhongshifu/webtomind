@@ -2283,15 +2283,15 @@ export const SEO_PRICING_CONTENT: SeoPricingContent = {
     en: 'WebToMind pricing and credits'
   },
   intro: {
-    zh: 'WebToMind 用积分和会员套餐管理 AI 图片生成、参考图反推、Prompt 复用和历史重编辑成本。免费版适合试用，Pro 适合稳定创作，Max 适合高频团队和批量生产。',
-    en: 'WebToMind uses credits and memberships to manage AI image generation, reference-to-prompt extraction, prompt reuse and history re-editing costs. Free is for trials, Pro is for steady creation, and Max is for high-volume teams.'
+    zh: 'WebToMind 用积分和会员套餐管理 AI 图片生成、参考图反推、Prompt 复用和历史重编辑成本。免费版可浏览案例，生图仅限付费会员。Pro 适合稳定创作，Max 适合高频团队和批量生产。',
+    en: 'WebToMind uses credits and memberships to manage AI image generation, reference-to-prompt extraction, prompt reuse and history re-editing costs. Free users can browse examples. Image generation requires a paid membership. Pro is for steady creation, and Max is for high-volume teams.'
   },
   plans: [
     {
       name: { zh: '免费版', en: 'Free' },
       summary: {
-        zh: '包含每日免费积分可用于文字和对话；注意生图功能仅限付费会员。',
-        en: 'Includes daily free credits for text and chat; note that image generation requires a paid membership.'
+        zh: '免费版每日提供 100 积分，可用于文字对话。你可以先浏览公开案例，编辑提示词。生图仅限付费会员，单独购买积分不能解锁生图。',
+        en: 'The Free plan includes 100 daily credits for text chat. Browse public examples and edit prompts before subscribing. Image generation requires a paid membership. Buying credits alone does not unlock it.'
       }
     },
     {
@@ -2341,8 +2341,8 @@ export const SEO_PRICING_CONTENT: SeoPricingContent = {
         en: 'Should I choose a membership or extra credits?'
       },
       answer: {
-        zh: '稳定月度创作优先选择会员；短期活动、客户改稿或批量测试高峰可以补充额外积分。',
-        en: 'Use a membership for steady monthly creation. Add extra credits for campaign spikes, client revisions or short-term batch testing.'
+        zh: '生图需要有效付费会员，单独充值积分无法解锁。短期活动、客户改稿或批量测试高峰可以补充额外积分。',
+        en: 'Image generation requires a paid membership. Buying credits alone does not unlock it. Add extra credits for campaign spikes, client revisions or short-term batch testing.'
       }
     },
     {
@@ -2351,8 +2351,8 @@ export const SEO_PRICING_CONTENT: SeoPricingContent = {
         en: 'Can the Free plan try the workflows described on SEO pages?'
       },
       answer: {
-        zh: '不可以。生图及视觉工作流功能目前仅限付费会员使用；免费版积分仅可体验文字对话等功能。',
-        en: 'No. Image generation and visual workflows are exclusively for paid members; free credits only cover text and chat.'
+        zh: '免费版可浏览公开案例、编辑提示词并使用文字对话。生图仅限付费会员。',
+        en: 'Free users can browse public examples, edit prompts and use text chat. Image generation requires a paid membership.'
       }
     }
   ]

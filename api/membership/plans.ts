@@ -53,7 +53,9 @@ function formatPlan(
     monthlyCredits: isFreePlanName(plan.name)
       ? FREE_DAILY_CREDITS
       : plan.monthly_credits,
-    features: plan.features,
+    features: isFreePlanName(plan.name)
+      ? { ...plan.features, imageGeneration: false }
+      : plan.features,
     limits: normalizePlanLimits(plan.limits, plan.name),
     sortOrder: plan.sort_order,
     isActive: plan.is_active,

@@ -90,7 +90,7 @@ export const CLIENT_FALLBACK_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     monthlyCredits: FREE_DAILY_CREDITS,
     features: {
       aiModels: ['gemini-3.1-flash-lite-preview'],
-      imageGeneration: true,
+      imageGeneration: false,
       youtubeTranscription: false,
       prioritySupport: false
     },
@@ -232,6 +232,9 @@ export function normalizeSubscriptionPlan(
 ): SubscriptionPlan {
   return {
     ...plan,
+    features: isFreePlanName(plan.name)
+      ? { ...plan.features, imageGeneration: false }
+      : plan.features,
     monthlyCredits: isFreePlanName(plan.name)
       ? FREE_DAILY_CREDITS
       : plan.monthlyCredits,

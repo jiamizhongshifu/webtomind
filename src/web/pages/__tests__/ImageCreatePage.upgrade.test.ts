@@ -19,6 +19,16 @@ describe('ImageCreatePage route import and generation gates', () => {
     ).toBe('membership_required');
   });
 
+  it.each([
+    [false, false, 'login_required'],
+    [true, false, 'membership_required'],
+    [true, true, 'insufficient_credits']
+  ] as const)('checks login and membership before balance (%s, %s)', (hasApiAuth, isMember, decision) => {
+    expect(getImageGenerateGateDecision({
+      hasApiAuth, isMember, insufficientCredits: true, imageCount: 1
+    })).toBe(decision);
+  });
+
   it('allows generation for members with sufficient credits', () => {
     expect(
       getImageGenerateGateDecision({

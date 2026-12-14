@@ -216,7 +216,7 @@ export function PromptCasePreviewDialog({
                   </Button>
                 </BeamCta>
                 <span className="creator-preview-free-hint">
-                  {isZh ? '免费用户每日 1 张' : 'Free: 1 image/day'}
+                  {isZh ? '生图功能仅限付费会员' : 'Image generation requires a paid membership'}
                 </span>
               </div>
               <Button

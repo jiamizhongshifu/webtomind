@@ -2144,8 +2144,7 @@ async function checkImageStudioFirstRunHierarchy(page) {
     metrics.generateEstimate.includes('积分') &&
     metrics.generateButtonWidth >= 44 &&
     metrics.generateButtonHeight >= 44 &&
-    metrics.firstCreationGuidance.includes('每日 100 积分') &&
-    metrics.firstCreationGuidance.includes('最多生成 1 次') &&
+    metrics.firstCreationGuidance.includes('生图功能仅限付费会员') &&
     metrics.onboardingModalCount === 0 &&
     JSON.stringify(metrics.tools.map((tool) => tool.label)) ===
       JSON.stringify(expectedTools) &&

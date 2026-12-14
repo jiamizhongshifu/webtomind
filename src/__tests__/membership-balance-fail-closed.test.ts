@@ -138,7 +138,7 @@ describe('membership balance and identity fail closed', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).quota.dailyImageGen).toEqual({
       used: 0,
-      max: 1
+      max: 0
     });
     expect(adminClient.rpc).toHaveBeenCalledWith(
       'reconcile_free_credit_policy',
