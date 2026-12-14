@@ -1964,11 +1964,194 @@ describe('Cloudflare Worker SEO route matching', () => {
       true
     );
     expect(
+      shouldNoindexTrackingUrlForTest(
+        '/en-US/prompts?_wtm_recovery=1770000000000'
+      )
+    ).toBe(true);
+    expect(
+      shouldNoindexTrackingUrlForTest(
+        '/zh-CN/prompts?error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired'
+      )
+    ).toBe(true);
+    expect(
       shouldNoindexTrackingUrlForTest('/zh-CN/blog/ai-zhuanshu-card')
     ).toBe(false);
     expect(
       shouldNoindexTrackingUrlForTest('/api/content/blog?source=seo')
     ).toBe(false);
+    expect(
+      shouldNoindexTrackingUrlForTest(
+        '/api/content/blog?_wtm_recovery=1770000000000'
+      )
+    ).toBe(false);
+  });
+
+  it('routes OAuth callback error queries from root and public pages to localized noindex auth callback', async () => {
+    const query =
+      'error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired';
+
+    expect(getSeoRouteLabelForTest(`/?${query}`)).toBe(
+      'redirect:oauth-error-callback'
+    );
+    expect(getSeoRouteLabelForTest(`/zh-CN/prompts?${query}`)).toBe(
+      'redirect:oauth-error-callback'
+    );
+    expect(getSeoRouteLabelForTest(`/en-US/prompts?${query}`)).toBe(
+      'redirect:oauth-error-callback'
+    );
+
+    const rootZh = await worker.fetch(
+      new Request(`https://webtomind.com/?${query}`, {
+        headers: { 'Accept-Language': 'zh-CN,zh;q=0.9' }
+      }),
+      { CANONICAL_HOST: 'webtomind.com' } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(rootZh.status).toBe(302);
+    expect(rootZh.headers.get('location')).toBe(
+      `https://webtomind.com/zh-CN/auth/callback?${query}`
+    );
+    expect(rootZh.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(rootZh.headers.get('cache-control')).toBe('no-store');
+
+    const rootEn = await worker.fetch(
+      new Request(`https://webtomind.com/?${query}`),
+      { CANONICAL_HOST: 'webtomind.com' } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(rootEn.status).toBe(302);
+    expect(rootEn.headers.get('location')).toBe(
+      `https://webtomind.com/en-US/auth/callback?${query}`
+    );
+
+    const promptsZh = await worker.fetch(
+      new Request(`https://webtomind.com/zh-CN/prompts?${query}`),
+      { CANONICAL_HOST: 'webtomind.com' } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(promptsZh.status).toBe(302);
+    expect(promptsZh.headers.get('location')).toBe(
+      `https://webtomind.com/zh-CN/auth/callback?${query}`
+    );
+    expect(promptsZh.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const indexHtml =
+      '<!doctype html><html><head><title>WebToMind</title></head><body><div id="root"></div></body></html>';
+    const callbackResponse = await worker.fetch(
+      new Request(`https://webtomind.com/zh-CN/auth/callback?${query}`, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html'
+        }
+      }),
+      {
+        CANONICAL_HOST: 'webtomind.com',
+        ASSETS: {
+          fetch: vi.fn(
+            async () =>
+              new Response(indexHtml, {
+                headers: { 'Content-Type': 'text/html; charset=utf-8' }
+              })
+          )
+        }
+      } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(callbackResponse.status).toBe(200);
+    expect(callbackResponse.headers.get('x-robots-tag')).toBe(
+      'noindex, follow'
+    );
+  });
+
+  it('redirects stale, crawler, and cross-site _wtm_recovery URLs to clean paths while preserving live same-origin recovery', async () => {
+    const staleGoogleClick = await worker.fetch(
+      new Request(
+        'https://webtomind.com/en-US/prompts?_wtm_recovery=1700000000000&utm_source=google',
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+            Accept: 'text/html',
+            'Sec-Fetch-Site': 'cross-site',
+            Referer: 'https://www.google.com/'
+          }
+        }
+      ),
+      { CANONICAL_HOST: 'webtomind.com' } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(staleGoogleClick.status).toBe(301);
+    expect(staleGoogleClick.headers.get('location')).toBe(
+      'https://webtomind.com/en-US/prompts?utm_source=google'
+    );
+    expect(staleGoogleClick.headers.get('x-robots-tag')).toBe(
+      'noindex, follow'
+    );
+    expect(staleGoogleClick.headers.get('cache-control')).toBe('no-store');
+
+    const freshNow = String(Date.now());
+    const crawlerRecovery = await worker.fetch(
+      new Request(
+        `https://webtomind.com/en-US/prompts?_wtm_recovery=${freshNow}`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+          }
+        }
+      ),
+      { CANONICAL_HOST: 'webtomind.com' } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(crawlerRecovery.status).toBe(301);
+    expect(crawlerRecovery.headers.get('location')).toBe(
+      'https://webtomind.com/en-US/prompts'
+    );
+
+    const rootRecovery = await worker.fetch(
+      new Request(
+        'https://webtomind.com/?_wtm_recovery=1700000000000&utm_source=landing'
+      ),
+      { CANONICAL_HOST: 'webtomind.com' } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(rootRecovery.status).toBe(308);
+    expect(rootRecovery.headers.get('location')).toBe(
+      'https://webtomind.com/en-US/prompts?utm_source=landing'
+    );
+
+    const indexHtml =
+      '<!doctype html><html><head><title>WebToMind</title></head><body><div id="root"></div></body></html>';
+    const liveRecovery = await worker.fetch(
+      new Request(
+        `https://webtomind.com/en-US/prompts?_wtm_recovery=${freshNow}`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+            Accept: 'text/html',
+            'Sec-Fetch-Site': 'same-origin',
+            Referer: 'https://webtomind.com/en-US/prompts'
+          }
+        }
+      ),
+      {
+        CANONICAL_HOST: 'webtomind.com',
+        ASSETS: {
+          fetch: vi.fn(
+            async () =>
+              new Response(indexHtml, {
+                headers: { 'Content-Type': 'text/html; charset=utf-8' }
+              })
+          )
+        }
+      } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(liveRecovery.status).toBe(200);
+    expect(liveRecovery.headers.get('x-robots-tag')).toBe('noindex, follow');
+    expect(liveRecovery.headers.get('cache-control')).toContain('no-store');
   });
 
   it('serves the pre-mount boot watchdog from the Worker itself', async () => {

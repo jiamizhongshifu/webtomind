@@ -56,4 +56,31 @@ describe('applySeo', () => {
       'https://webtomind.com/en-US/prompts/case-1'
     ]);
   });
+
+  it('keeps canonical URLs free of _wtm_recovery and OAuth error query params', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/en-US/prompts?_wtm_recovery=1770000000000&error=invalid_request&error_code=bad_oauth_state'
+    );
+
+    const cleanupFallback = applySeo({
+      title: 'Prompt Library | WebToMind'
+    });
+    expect(
+      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')
+    ).toMatch(/\/en-US\/prompts$/);
+    cleanupFallback();
+
+    const cleanupExplicit = applySeo({
+      title: 'Prompt Library | WebToMind',
+      canonical:
+        'https://webtomind.com/zh-CN/prompts?error=invalid_request&error_code=bad_oauth_state&_wtm_recovery=1770000000000'
+    });
+    expect(
+      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')
+    ).toBe('https://webtomind.com/zh-CN/prompts');
+    cleanupExplicit();
+    window.history.replaceState(null, '', '/');
+  });
 });

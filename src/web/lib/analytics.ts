@@ -218,6 +218,15 @@ export function normalizeEventParams(
   return normalized;
 }
 
+export function normalizeAnalyticsPagePath(value: string): string {
+  try {
+    const url = new URL(value, 'https://webtomind.com');
+    return url.pathname || '/';
+  } catch {
+    return value.split(/[?#]/, 1)[0] || '/';
+  }
+}
+
 export function normalizeAnalyticsPageLocation(value: string): string {
   try {
     const url = new URL(value, 'https://webtomind.com');
@@ -354,7 +363,7 @@ export function trackPageView(input: {
 }) {
   sendAnalyticsCall('event', 'page_view', {
     send_to: GA_MEASUREMENT_ID,
-    page_path: input.path,
+    page_path: normalizeAnalyticsPagePath(input.path),
     page_location: normalizeAnalyticsPageLocation(
       input.location || window.location.href
     ),

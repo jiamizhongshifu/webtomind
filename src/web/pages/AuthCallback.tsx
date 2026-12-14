@@ -3,9 +3,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { createLogger } from '@/utils/logger';
 import { safeRuntimeSendMessage } from '@/utils/chrome-helpers';
+import { getLocaleRoutePrefix } from '@/shared/seo-route-paths';
+import {
+  extractOAuthErrorParams,
+  stripTransientSearchParams
+} from '@/shared/url-hygiene';
 import { useAuth } from '../contexts/AuthContext';
 import { applySeo } from '../lib/seo';
 import { getAuthRedirectContext, trackEvent } from '../lib/analytics';
@@ -15,12 +20,18 @@ const DEFAULT_POST_LOGIN_REDIRECT = '/create';
 
 export function AuthCallback() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { isAuthenticated, isLoading, session } = useAuth();
+  const initialOAuthErrorRef = useRef(
+    extractOAuthErrorParams(searchParams, location.hash)
+  );
   const [error, setError] = useState<string | null>(null);
   const [debugInfo, setDebugInfo] = useState<string>('');
   const trackedSuccessRef = useRef(false);
   const fromExtension = searchParams.get('from') === 'extension';
+  const localePrefix = getLocaleRoutePrefix(location.pathname);
+  const loginRedirectPath = localePrefix ? `${localePrefix}/login` : '/login';
 
   useEffect(() => {
     return applySeo({
@@ -34,6 +45,29 @@ export function AuthCallback() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const currentUrl = new URL(window.location.href);
+      const { searchParams: cleanedParams, changed } =
+        stripTransientSearchParams(currentUrl.searchParams);
+      const hasHashOAuthError = Boolean(
+        extractOAuthErrorParams(new URLSearchParams(), currentUrl.hash)
+      );
+      if (!changed && !hasHashOAuthError) return;
+      const nextSearch = cleanedParams.toString();
+      const nextHash = hasHashOAuthError ? '' : currentUrl.hash;
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${currentUrl.pathname}${nextSearch ? `?${nextSearch}` : ''}${nextHash}`
+      );
+    } catch {
+      // History sanitization must not block OAuth callback handling.
+    }
+  }, []);
+
+  useEffect(() => {
+    let redirectTimer: number | null = null;
     const run = async () => {
       log.info('[AuthCallback] Mounted');
       log.info('[AuthCallback] URL params:', Object.fromEntries(searchParams));
@@ -44,16 +78,29 @@ export function AuthCallback() {
         isAuthenticated
       );
 
-      const errorCode = searchParams.get('error');
-      const errorDescription = searchParams.get('error_description');
-      if (errorCode) {
+      const oauthError =
+        initialOAuthErrorRef.current ||
+        extractOAuthErrorParams(searchParams, location.hash);
+      if (oauthError) {
+        initialOAuthErrorRef.current = oauthError;
+        const primaryCode = oauthError.errorCode || oauthError.error || 'oauth_error';
+        const formattedCode =
+          oauthError.error &&
+          oauthError.errorCode &&
+          oauthError.error !== oauthError.errorCode
+            ? `${oauthError.errorCode} (${oauthError.error})`
+            : primaryCode;
         log.error('[AuthCallback] OAuth error in URL:', {
-          code: errorCode,
-          description: errorDescription
+          error: oauthError.error,
+          errorCode: oauthError.errorCode,
+          description: oauthError.errorDescription
         });
-        setError(`OAuth error: ${errorDescription || errorCode}`);
-        setDebugInfo(`Error code: ${errorCode}`);
-        setTimeout(() => navigate('/login'), 5000);
+        setError(`OAuth error: ${oauthError.errorDescription || primaryCode}`);
+        setDebugInfo(`Error code: ${formattedCode}`);
+        redirectTimer = window.setTimeout(
+          () => navigate(loginRedirectPath, { replace: true }),
+          5000
+        );
         return;
       }
 
@@ -123,18 +170,18 @@ export function AuthCallback() {
             );
           }
 
-          setTimeout(() => {
+          redirectTimer = window.setTimeout(() => {
             log.info(
               '[AuthCallback] Redirecting after extension login:',
               redirectTarget
             );
-            navigate(redirectTarget);
+            navigate(redirectTarget, { replace: true });
           }, 2000);
           return;
         }
 
         log.info('[AuthCallback] Redirecting after web login:', redirectTarget);
-        navigate(redirectTarget);
+        navigate(redirectTarget, { replace: true });
         return;
       }
 
@@ -151,21 +198,29 @@ export function AuthCallback() {
 
         setError('Login failed, please try again.');
         setDebugInfo('No valid session was found.');
-        setTimeout(() => {
-          log.info('[AuthCallback] Redirecting to /login');
-          navigate('/login');
+        redirectTimer = window.setTimeout(() => {
+          log.info('[AuthCallback] Redirecting to login:', loginRedirectPath);
+          navigate(loginRedirectPath, { replace: true });
         }, 3000);
       }
     };
 
     void run();
+
+    return () => {
+      if (redirectTimer !== null) {
+        window.clearTimeout(redirectTimer);
+      }
+    };
   }, [
     isAuthenticated,
     isLoading,
     session,
     navigate,
     fromExtension,
-    searchParams
+    searchParams,
+    location.hash,
+    loginRedirectPath
   ]);
 
   if (error) {
