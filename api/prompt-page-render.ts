@@ -21,6 +21,27 @@ export const PROMPT_SSR_BODY_END_MARKER = '<!--webtomind-ssr-body-end-->';
 const PROMPT_DETAIL_IMAGE_SIZES = '(max-width: 900px) 100vw, 56vw';
 const PROMPT_DETAIL_IMAGE_WIDTHS = [640, 960, 1280];
 
+// Only the fields consumed by the public SSR mapper and SEO quality gate.
+// Do not repeatedly transfer internal metadata, draft linkage or visual recipes.
+const PROMPT_PAGE_COLUMNS =
+  'id,title,title_zh,title_en,prompt,prompt_zh,prompt_en,slug,locale,source_case_id,category,model,package_slug,commercial_intent,prompt_preview,prompt_preview_zh,prompt_preview_en,members_only,tags,image_url,image_urls,media_type,video_url,video_urls,video_duration_seconds,video_upload_date,created_at,is_published,deleted_at,seo_status,seo_reviewed_at,seo_evidence';
+
+class PromptCaseLookupUnavailable extends Error {
+  constructor() {
+    super('Prompt source temporarily unavailable');
+    this.name = 'PromptCaseLookupUnavailable';
+  }
+}
+
+function renderPromptUnavailable(locale: 'zh-CN' | 'en-US'): string {
+  const english = locale === 'en-US';
+  const heading = english ? 'Prompt temporarily unavailable' : 'Prompt 暂时不可用';
+  const message = english
+    ? 'There is a temporary service interruption. Please try again later.'
+    : '服务暂时中断，请稍后重试。';
+  return `<!doctype html><html lang="${english ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} | WebToMind</title></head><body><main><h1>${heading}</h1><p>${message}</p><p><a href="/${locale}">${english ? 'Back to home' : '返回首页'}</a></p></main></body></html>`;
+}
+
 type PromptCaseSeo = {
   id: string;
   title: string;
@@ -161,7 +182,7 @@ export async function loadPromptCase(params: {
   const supabase = createClient(supabaseUrl, supabaseKey);
   let query = supabase
     .from('prompt_cases')
-    .select('*')
+    .select(PROMPT_PAGE_COLUMNS)
     .eq('is_published', true)
     .is('deleted_at', null)
     .limit(1);
@@ -174,14 +195,24 @@ export async function loadPromptCase(params: {
     return null;
   }
 
-  const { data, error } = await query.maybeSingle();
+  const { data, error, status } = await query.maybeSingle();
 
-  if (error || !data) {
-    if (error) console.warn('[PromptPage] prompt SEO load failed:', error);
-    return null;
+  // An unavailable upstream (including Supabase's 402 quota restriction) is
+  // not evidence that a published URL was removed. Only a successful empty
+  // query means not found. Invalid ID syntax is also a genuine bad lookup.
+  if (error) {
+    if (!params.slug && error.code === '22P02') return null;
+    console.warn('[PromptPage] prompt SEO load failed:', status, error.code);
+    throw new PromptCaseLookupUnavailable();
   }
+  if (!data) return null;
 
-  return mapPromptCaseSeoRecord(data as Record<string, unknown>, params.locale);
+  const mapped = mapPromptCaseSeoRecord(
+    data as Record<string, unknown>,
+    params.locale
+  );
+  if (!mapped) throw new PromptCaseLookupUnavailable();
+  return mapped;
 }
 
 function getPromptCaseHref(
@@ -234,7 +265,7 @@ export async function loadPromptCaseAlternates(
   const supabase: SupabaseClient = createClient(supabaseUrl, supabaseKey);
   const { data, error } = await supabase
     .from('prompt_cases')
-    .select('*')
+    .select(PROMPT_PAGE_COLUMNS)
     .eq('is_published', true)
     .is('deleted_at', null)
     .or(`id.eq.${sourceCaseId},source_case_id.eq.${sourceCaseId}`);
@@ -539,7 +570,7 @@ export async function loadRelatedPromptCases(
   const loadRows = async (category?: string) => {
     let query = supabase
       .from('prompt_cases')
-      .select('*')
+      .select(PROMPT_PAGE_COLUMNS)
       .eq('is_published', true)
       .eq('locale', locale)
       .is('deleted_at', null)
@@ -1088,11 +1119,22 @@ export async function renderPromptPageHtml(params: {
   const id = (params.id || '').trim();
   if (!slug && !id) return { html: 'Missing prompt slug or id', status: 400 };
 
-  const databaseCase = await loadPromptCase(
-    slug ? { slug, locale: params.locale } : { id, locale: params.locale }
-  );
+  let databaseCase: PromptCaseSeo | null = null;
+  let sourceUnavailable = false;
+  try {
+    databaseCase = await loadPromptCase(
+      slug ? { slug, locale: params.locale } : { id, locale: params.locale }
+    );
+  } catch {
+    // Network errors, provider restrictions and invalid upstream payloads are
+    // transient failures; static cases already shipped with the site still work.
+    sourceUnavailable = true;
+  }
   const caseItem =
     databaseCase || (slug ? loadStaticPromptCase(slug, params.locale) : null);
+  if (sourceUnavailable && !caseItem) {
+    return { html: renderPromptUnavailable(params.locale), status: 503 };
+  }
   if (params.redirectIdToSlug && id && caseItem?.slug) {
     return {
       html: '',
@@ -1100,7 +1142,9 @@ export async function renderPromptPageHtml(params: {
       redirectPath: getPromptCasePath(params.locale, caseItem)
     };
   }
-  const alternates = await loadPromptCaseAlternates(caseItem, params.locale);
+  const alternates = sourceUnavailable
+    ? []
+    : await loadPromptCaseAlternates(caseItem, params.locale);
   // A translated record has its own canonical slug. Keep bilingual fallback
   // when no published/indexable translation exists, but do not index both slugs
   // for the same language when the linked translation is available.
@@ -1119,7 +1163,9 @@ export async function renderPromptPageHtml(params: {
       };
     }
   }
-  const relatedCases = await loadRelatedPromptCases(caseItem, params.locale);
+  const relatedCases = sourceUnavailable
+    ? []
+    : await loadRelatedPromptCases(caseItem, params.locale);
   return {
     html: injectPromptSeo(
       params.html,

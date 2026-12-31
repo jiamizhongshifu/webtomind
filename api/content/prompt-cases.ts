@@ -653,13 +653,15 @@ async function searchPromptCasesPublic(
   return normalizeRpcPayload(data);
 }
 
+class PromptLibraryQuotaRestricted extends Error {}
+
 async function searchPromptLibraryPublic(
   supabase: SupabaseClient,
   params: PromptLibraryQuery & { requireImage?: boolean }
 ): Promise<PromptLibrarySearchRpcPayload | null> {
   if (process.env.PROMPT_LIBRARY_RPC_DISABLED === 'true') return null;
 
-  const { data, error } = await supabase.rpc('search_prompt_library_public', {
+  const { data, error, status } = await supabase.rpc('search_prompt_library_public', {
     p_limit: params.limit,
     p_locale: params.locale || null,
     p_model: params.model || null,
@@ -670,6 +672,15 @@ async function searchPromptLibraryPublic(
     p_require_image: params.requireImage !== false
   });
   if (error) {
+    if (
+      status === 402 ||
+      /exceed_(?:cached_)?egress_quota/.test(error.message || '')
+    ) {
+      // Do not fan out to a large catalog scan when the provider has blocked
+      // the organization's quota. An administrative connection is not a
+      // runtime replacement for a restricted API.
+      throw new PromptLibraryQuotaRestricted();
+    }
     console.warn('[API] /content/prompt-cases library RPC fallback:', error);
     return null;
   }
@@ -1183,10 +1194,26 @@ async function buildPromptLibraryResponse(params: {
   // seoIndexable (noindex cases get rel=nofollow links), and filtered when
   // mediaType/seoOnly are requested, instead of relying on the 20k-row stats
   // snapshot which can serve stale rows through Hyperdrive query caching.
-  const rpcPayload = await searchPromptLibraryPublic(params.supabase, {
-    ...queryEcho,
-    requireImage: params.requireImage
-  });
+  let rpcPayload: PromptLibrarySearchRpcPayload | null;
+  try {
+    rpcPayload = await searchPromptLibraryPublic(params.supabase, {
+      ...queryEcho,
+      requireImage: params.requireImage
+    });
+  } catch (error) {
+    if (!(error instanceof PromptLibraryQuotaRestricted)) throw error;
+    return jsonResponse(
+      {
+        error: '案例库暂时不可用，请稍后重试。',
+        items: [],
+        total: 0,
+        pageInfo: { nextCursor: null, hasMore: false }
+      },
+      params.corsHeaders,
+      503,
+      { 'Cache-Control': 'no-store', 'Retry-After': '600', Vary: 'Authorization' }
+    );
+  }
 
   if (rpcPayload && Array.isArray(rpcPayload.items)) {
     let responseRows = rpcPayload.items as Record<string, unknown>[];
@@ -1198,12 +1225,14 @@ async function buildPromptLibraryResponse(params: {
         .map((item) => readTrimmedString(item.id))
         .filter(Boolean);
       if (ids.length > 0) {
-        const { data: seoRows, error: seoRowsError } = await params.supabase
-          .from('prompt_cases')
-          .select(
-            'id,seo_status,seo_reviewed_at,seo_evidence,media_type,video_duration_seconds,video_upload_date,video_url,video_urls,image_url,image_urls,is_published,deleted_at,members_only,slug,title,title_zh,title_en,prompt,prompt_zh,prompt_en,prompt_preview,prompt_preview_zh,prompt_preview_en,commercial_intent,model,created_at'
-          )
-          .in('id', ids);
+        const seoQuery = params.supabase.from('prompt_cases');
+        const { data: seoRows, error: seoRowsError } = await (
+          mergesAllSeoColumns
+            ? seoQuery.select(
+                'id,seo_status,seo_reviewed_at,seo_evidence,media_type,video_duration_seconds,video_upload_date,video_url,video_urls,image_url,image_urls,is_published,deleted_at,members_only,slug,title,title_zh,title_en,prompt,prompt_zh,prompt_en,prompt_preview,prompt_preview_zh,prompt_preview_en,commercial_intent,model,created_at'
+              ).in('id', ids)
+            : seoQuery.select('id,seo_status,seo_reviewed_at,seo_evidence').in('id', ids)
+        );
         if (seoRowsError) {
           console.warn(
             '[API] /content/prompt-cases SEO metadata unavailable:',

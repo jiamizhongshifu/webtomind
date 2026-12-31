@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   injectPromptSeo,
   renderPromptPageHtml
@@ -411,4 +411,61 @@ it('uses the host-specific image policy for SSR images and their preload', () =>
   expect(html).toContain(`<img referrerpolicy="no-referrer" src="${imageUrl}"`);
   expect(html).toContain('<img src="https://cdn.example.com/case-cover.webp"');
   expect(html.match(/referrerpolicy="no-referrer"/g)).toHaveLength(2);
+});
+
+
+describe('prompt detail during upstream restriction', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  function stubDatabase(status: number, payload: unknown) {
+    vi.stubEnv('SUPABASE_URL', 'https://test.supabase.invalid');
+    vi.stubEnv('SUPABASE_ANON_KEY', 'test-anon-key');
+    const fetchMock = vi.fn(async () =>
+      Response.json(payload, { status })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('returns retryable 503 for quota-restricted published URLs, not a missing page', async () => {
+    const fetchMock = stubDatabase(402, {
+      message: 'Service restricted: exceed_egress_quota'
+    });
+    const rendered = await renderPromptPageHtml({
+      html: baseHtml,
+      locale: 'zh-CN',
+      slug: 'published-during-outage'
+    });
+    expect(rendered.status).toBe(503);
+    expect(rendered.html).toContain('Prompt 暂时不可用');
+    expect(rendered.html).not.toContain('未找到 Prompt');
+    expect(rendered.html).not.toContain('noindex');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains a genuine 404 after a successful empty database response', async () => {
+    stubDatabase(200, []);
+    const rendered = await renderPromptPageHtml({
+      html: baseHtml,
+      locale: 'en-US',
+      slug: 'nonexistent-case'
+    });
+    expect(rendered.status).toBe(404);
+    expect(rendered.html).toContain('Prompt not found');
+  });
+
+  it('uses only the existing static fallback during restriction without related reads', async () => {
+    const fetchMock = stubDatabase(402, { message: 'exceed_egress_quota' });
+    const rendered = await renderPromptPageHtml({
+      html: baseHtml,
+      locale: 'en-US',
+      slug: 'gta-6-cover-girls-neon-duo-prompt'
+    });
+    expect(rendered.status).toBe(200);
+    expect(rendered.html).toContain('GTA 6&#39;s Cover Girls Neon Duo Prompt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

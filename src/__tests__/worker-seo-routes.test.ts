@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn(() => {
     let requestedId = '';
+    let requestedSlug = '';
     const query = {
       select: vi.fn(() => query),
       eq: vi.fn((column: string, value: unknown) => {
         if (column === 'id' && typeof value === 'string') requestedId = value;
+        if (column === 'slug' && typeof value === 'string') requestedSlug = value;
         return query;
       }),
       is: vi.fn(() => query),
@@ -34,7 +36,11 @@ vi.mock('@supabase/supabase-js', () => ({
                   deleted_at: null
                 }
               : null,
-        error: null
+        error:
+          requestedSlug === 'restricted-case'
+            ? { message: 'exceed_egress_quota' }
+            : null,
+        status: requestedSlug === 'restricted-case' ? 402 : 200
       })),
       or: vi.fn(() => query),
       neq: vi.fn(() => query),
@@ -558,6 +564,40 @@ describe('Cloudflare Worker SEO route matching', () => {
     expect(html).toContain(
       '<link rel="canonical" href="https://webtomind.com/zh-CN/create/prompts/share/legacy-no-slug" />'
     );
+  });
+
+  it.each([
+    ['GET', 'Mozilla/5.0 Chrome/150'],
+    ['GET', 'Googlebot'],
+    ['HEAD', 'Googlebot']
+  ])('serves %s with %s a non-cacheable 503 when the prompt source is restricted', async (method, userAgent) => {
+    const put = vi.fn(async () => undefined);
+    const response = await worker.fetch(
+      new Request('https://webtomind.com/zh-CN/prompts/restricted-case', {
+        method,
+        headers: { 'User-Agent': userAgent, Accept: 'text/html' }
+      }),
+      {
+        CANONICAL_HOST: 'webtomind.com',
+        SUPABASE_URL: 'https://example.supabase.co',
+        SUPABASE_ANON_KEY: 'anon',
+        ASSETS: { fetch: vi.fn(async () => new Response(
+          '<!doctype html><html><head></head><body><div id="root"></div></body></html>'
+        )) },
+        WEBTOMIND_PUBLIC_CACHE: { get: vi.fn(async () => null), put }
+      } as never,
+      { waitUntil: () => undefined } as never
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('600');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(put).not.toHaveBeenCalled();
+    const body = await response.text();
+    if (method === 'HEAD') expect(body).toBe('');
+    else {
+      expect(body).toContain('Prompt 暂时不可用');
+      expect(body).not.toContain('未找到 Prompt');
+    }
   });
 
   it('serves browsers the prompt detail bootstrap with the SSR body hidden', async () => {

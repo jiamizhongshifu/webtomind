@@ -657,6 +657,23 @@ describe('/api/content/prompt-cases', () => {
     expect(body.source).toBe('fallback');
   });
 
+  it('stops the catalog fallback on an upstream quota restriction', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'Service restricted: exceed_egress_quota' },
+      status: 402
+    });
+    const { default: handler } = await import('../../api/content/prompt-cases');
+    const response = await handler(new Request(
+      'https://webtomind.test/api/content/prompt-cases?library=1&limit=12&locale=zh-CN'
+    ));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Retry-After')).toBe('600');
+    expect(rangeMock).not.toHaveBeenCalled();
+    expect(inMock).not.toHaveBeenCalled();
+  });
+
   it('returns 502 no-store when the library RPC and the stats fallback are both unavailable', async () => {
     rpcMock.mockResolvedValueOnce({
       data: null,
@@ -792,6 +809,15 @@ describe('/api/content/prompt-cases', () => {
       'draft-case'
     ]);
     expect(body.items[0].seoIndexable).toBe(true);
+    const querySelections = createClientMock.mock.results.flatMap((result) =>
+      result.value.from.mock.results.flatMap(
+        (query: { value: { select: { mock: { calls: string[][] } } } }) =>
+          query.value.select.mock.calls
+      )
+    );
+    expect(querySelections).toContainEqual([
+      'id,seo_status,seo_reviewed_at,seo_evidence'
+    ]);
     expect(body.items[0].titleZh).toBe('GPT Image 2 韩系写真案例');
     expect(body.items[1].seoIndexable).toBe(false);
   });

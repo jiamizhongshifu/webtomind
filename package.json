@@ -106,7 +106,7 @@
     "security:tracked-secrets:strict": "node scripts/check-tracked-secrets.mjs --strict-index",
     "security:audit-production": "node scripts/audit-production-dependencies.mjs",
     "test:analytics-tools": "node --test scripts/google-report.test.mjs scripts/renewal-reconciliation.test.mjs scripts/data-health-check.test.mjs scripts/data-health-runner.test.mjs",
-    "test:security-audit": "node --test scripts/audit-production-dependencies.test.mjs",
+    "test:security-audit": "node --test scripts/audit-production-dependencies.test.mjs scripts/production-dependency-compatibility.test.mjs",
     "lint": "eslint . --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,json}\"",
@@ -316,7 +316,12 @@
       "zod": "4.6.6",
       "fflate": "0.8.3",
       "cross-spawn": "7.1.2",
-      "react-router": "7.18.7"
+      "react-router": "7.18.7",
+      "sharp>semver": "7.8.6",
+      "jsdom>parse5": "8.1.1",
+      "linkedom>htmlparser2": "11.0.0",
+      "css-select@7.0.0>domutils": "4.1.2",
+      "htmlparser2@11.0.0>domutils": "4.1.2"
     }
   },
   "packageManager": "pnpm@8.15.0",
