@@ -3627,7 +3627,12 @@ async function renderSeoTargetFromAssets(
     'x-webtomind-seo-renderer': 'cloudflare-assets',
     'x-webtomind-kv-cache': canUseCache ? 'MISS' : 'BYPASS'
   });
-  applyPublicSeoCacheHeaders(headers);
+  if (status === 503) {
+    applyAppShellNoStoreHeaders(headers);
+    headers.set('Retry-After', '600');
+  } else {
+    applyPublicSeoCacheHeaders(headers);
+  }
 
   if (canUseCache && status === 200) {
     const bodyByteLength = new TextEncoder().encode(html).byteLength;

@@ -51,7 +51,12 @@ export default async function handler(
       return;
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800');
+    if (rendered.status === 503) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Retry-After', '600');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800');
+    }
     res
       .status(rendered.status)
       .send(req.method === 'HEAD' ? '' : rendered.html);
